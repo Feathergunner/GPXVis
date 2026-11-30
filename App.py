@@ -344,19 +344,10 @@ def run_MapPlotter():
 	data = request.get_json()
 
 	activity_ids = data.get("activity_ids", "")
-	ref_lat = data.get("lat", "")
-	ref_lon = data.get("lon", "")
+	ref_lat = float(data.get("lat", ""))
+	ref_lon = float(data.get("lon", ""))
 	mapzoom = data.get("mapzoom", "")
 	filename = data.get("filename", "")
-
-	if not isinstance(ref_lat, float) or not isinstance(ref_lon, float):
-		current_job = SubTask.SubTask("Error: no map reference point specified!")
-		current_job.error = True
-		return jsonify({
-			"current_task": "Error: no map reference point specified!",
-			"current_status": "stopped",
-			"total_progress": 0
-		})
 	
 	aim_rmap.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_rmap.set_reference_area(float(ref_lat), float(ref_lon))

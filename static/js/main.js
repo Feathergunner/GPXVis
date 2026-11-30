@@ -165,8 +165,8 @@ async function runMapPlotter() {
 		},
 		body: JSON.stringify({
 			activity_ids: getFromSelection("cb_activity_id"),
-			lat: latitude,
-			lon: longitude,
+			lat: document.getElementById("inputLatitude").value,
+			lon: document.getElementById("inputLongitude").value,
 			mapzoom: mapzoom,
 			filename: document.getElementById("input_filename").value
 		})
