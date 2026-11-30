@@ -13,7 +13,7 @@ function createDimSelectionForm(axis){
 	let axisOptionsColor = null;
 	if (plotType == "Lineplot"){
 		// all options for coloring:
-		axisOptionsColor = Object.values(axisspecs).filter(element => element.color_cont === true || element.color_cat === true);
+		axisOptionsColor = Object.values(axisspecs).filter(element => element.datasource != "PATHNODE" && (element.color_cont === true || element.color_cat === true));
 	}
 	if (plotType == "Scatterplot"){
 		// only categorical data dimensions for colors:
@@ -129,7 +129,6 @@ function updateDimSelectionForms(){
 	createDimSelectionForm("x");
 	createDimSelectionForm("y");
 	createDimSelectionForm("c");
-
 }
 
 // Initialize the page
