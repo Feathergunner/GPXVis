@@ -244,10 +244,10 @@ class ActivityPlotter(SubTask):
 		self.max_y = None
 		super().__init__("ActivityPlotter", 3+len(self.activities)//10)
 
-	def _construct_plotname(self, so, suffix:str) -> str:
+	def _construct_plotname(self, so, prefix:str) -> str:
 		plotname = so.name_base
-		if len(suffix) > 0:
-			plotname += "_"+suffix
+		if len(prefix) > 0:
+			plotname = prefix+"_"
 		return plotname
 
 	def _setup_colorbar(self, so:SpecificationObject):
@@ -271,8 +271,8 @@ class ActivityDataPlotter(ActivityPlotter):
 		self.pso = pso
 		super().__init__(activities)
 
-	def _construct_plotname(self, suffix:str) -> str:
-		plotname = super()._construct_plotname(self.pso, suffix)
+	def _construct_plotname(self, prefix:str) -> str:
+		plotname = super()._construct_plotname(self.pso, prefix)
 		plotname += "_"+self.pso.key_x.label+"_"+self.pso.key_y.label
 		return plotname
 
@@ -353,7 +353,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		self.axes.set_xlabel(self.pso.key_x.get_label_with_unit())
 		self.axes.set_ylabel(self.pso.key_y.get_label_with_unit())
 
-	def plot_data(self, filenamesuffix:str=""):
+	def plot_data(self, filename_prefix:str=""):
 		# parse activity data, construct splits:
 		for activity in self.activities:
 			activity.init_splits(self.pso.split_type, self.pso.split_size)
@@ -385,7 +385,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		# save plot:
 		outputfolder = os.path.join("output", "activities")
 		ensure_dir_exists(outputfolder)
-		result_filename = self._construct_plotname(filenamesuffix)
+		result_filename = self._construct_plotname(filename_prefix)
 		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
 		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=PLOT_DPI)
 		plt.close('all')

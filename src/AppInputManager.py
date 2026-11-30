@@ -152,7 +152,7 @@ class AppInputManagerActivityData(AppInputManager):
 			key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
 		plotter = Plotter.ActivityDataPlotter(activities, pso)
 		self.add_task_child(plotter)
-		self.outputfilepath = plotter.plot_data()
+		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
 		self.finish_progress()
 		return self.outputfilepath
 
