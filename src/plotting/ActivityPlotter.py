@@ -85,6 +85,8 @@ class PlotSpecificationObject(SpecificationObject):
 		## todo: verify that key_x and key_y correspond to the plot type as specified by activity_aggregates and split_aggregates
 		## alterntively, set activity_aggregates and split_aggregates based on key_x and key_y?
 		
+	def __str__(self):
+		return "PlotSpecificationObject: x:"+str(self.key_x.label)+"("+str(self.key_x.datasource)+"), y:"+str(self.key_y.label)+"("+str(self.key_y.datasource)+"), c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
 
 class MapSpecificationObject(SpecificationObject):
 	def __init__(self,
@@ -140,12 +142,15 @@ class Activity():
 		self.full_activity = AP.Split(self.nodelist)
 		self.splits = AP.construct_splits(self.nodelist, split_type, split_size)
 
+	def get_complete_splits(self):
+		return [s for s in self.splits if s.is_complete]
+
 	def _get_color_for_split(self, split:AP.Split, pso:PlotSpecificationObject, cm:CM.ColorManager):
 		#if pso.key_color.datasource == AS.AxisDataSource.PATHNODE:
 		#	return cm.get_color_by_node(split)
 		if pso.key_color.datasource == AS.AxisDataSource.SPLIT:
 			return cm.get_color_by_split(split)
-		elif pso.key_color.datasource == AS.AxisDataSource.ACTIVITY_DTO:
+		elif pso.key_color.datasource in [AS.AxisDataSource.ACTIVITY, AS.AxisDataSource.ACTIVITY_DTO]:
 			return cm.get_color_by_activity(self)
 		else:
 			return None
@@ -177,8 +182,6 @@ class Activity():
 		self.ys = []
 		self.colors = []
 
-		self.init_splits(pso.split_type, pso.split_size)
-
 		if pso.activity_aggregates:
 			# one datapoint per activity
 			# SCATTERPLOT:
@@ -189,7 +192,7 @@ class Activity():
 		elif pso.split_aggregates:
 			# one datapoint per split
 			# SCATTERPLOT:
-			for split in self.splits:
+			for split in self.get_complete_splits():
 				self.xs.append(self._get_data(pso.key_x, split))
 				self.ys.append(self._get_data(pso.key_y, split))
 				self.colors.append(self._get_color_for_split(split, pso, cm))
@@ -248,7 +251,7 @@ class ActivityPlotter(SubTask):
 		return plotname
 
 	def _setup_colorbar(self, so:SpecificationObject):
-		cmmap_norm = mpl.colors.Normalize(vmin=self.cm.get_sanitized_value(self.cm.min_value), vmax=self.cm.get_sanitized_value(self.cm.max_value))
+		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
 		#cmmap_norm = mpl.colors.Normalize(vmin=self.cm.min_value, vmax=self.cm.max_value)
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
@@ -309,7 +312,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		axis_diff_x = axis_max_x-axis_min_x
 		
 		if get_sanitized_value(axis_diff_x) > 0:
-			xtickrange = [axis_min_x+i*(axis_diff_x/num_ticks) for i in range(num_ticks+1)]#np.arange(axis_min_x, axis_max_x+(axis_diff_x/10), axis_diff_x/10)
+			xtickrange = [axis_min_x+i*(axis_diff_x/num_ticks) for i in range(num_ticks+1)]
 		else:
 			xtickrange = [axis_min_x]
 		xticklabels = [self.pso.key_x.format(x) for x in xtickrange]
@@ -326,7 +329,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		axis_diff_y = axis_max_y - axis_min_y
 
 		if get_sanitized_value(axis_diff_y) > 0:
-			ytickrange = [axis_min_y+i*(axis_diff_y/num_ticks) for i in range(num_ticks+1)]#np.arange(axis_min_y, axis_max_y+axis_diff_y/10, axis_diff_y/10)
+			ytickrange = [axis_min_y+i*(axis_diff_y/num_ticks) for i in range(num_ticks+1)]
 		else:
 			ytickrange = [axis_min_y]
 		yticklabels = [self.pso.key_y.format(y) for y in ytickrange]
@@ -351,6 +354,10 @@ class ActivityDataPlotter(ActivityPlotter):
 		self.axes.set_ylabel(self.pso.key_y.get_label_with_unit())
 
 	def plot_data(self, filenamesuffix:str=""):
+		# parse activity data, construct splits:
+		for activity in self.activities:
+			activity.init_splits(self.pso.split_type, self.pso.split_size)
+
 		# init plot:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
 		self.cm = CM.ColorManager(self, self.pso)

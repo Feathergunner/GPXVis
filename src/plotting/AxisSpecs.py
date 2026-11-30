@@ -4,7 +4,7 @@
 from enum import Enum
 import datetime
 
-from src.misc import format_time_hours, float_to_pace_str
+from src.misc import format_time, format_time_hours, float_to_pace_str
 
 class AxisDataSource(Enum):
 	PATHNODE = 1
@@ -91,7 +91,7 @@ AXIS_TIME_NODE = AxisSpecs(
 	"time_since_start",
 	"time since activity start",
 	"h:min:sec",
-	format_time_hours,
+	lambda val: format_time_hours(val, True),
 	datasource = AxisDataSource.PATHNODE,
 	range_min = 0,
 	spacial_cont = True,
@@ -207,7 +207,7 @@ AXIS_TIME_SPLIT = AxisSpecs(
 	"time_since_start",
 	"time since activity start",
 	"h:min:sec",
-	format_time_hours,
+	lambda val: format_time_hours(val, True),
 	datasource = AxisDataSource.SPLIT,
 	range_min = 0,
 	spacial_cat = True,
@@ -216,8 +216,8 @@ AXIS_TIME_SPLIT = AxisSpecs(
 AXIS_DURATION_SPLIT = AxisSpecs(
 	"time_delta",
 	"time",
-	"h:min:sec",
-	format_time_hours,
+	"min:sec",
+	format_time,
 	datasource = AxisDataSource.SPLIT,
 	range_min = 0,
 	spacial_cat = True,
@@ -342,7 +342,7 @@ AXIS_DURATION_ACTIVITY = AxisSpecs(
 	"time_delta",
 	"time",
 	"h:min:sec",
-	format_time_hours,
+	lambda val: format_time_hours(val, True),
 	datasource = AxisDataSource.ACTIVITY,
 	range_min = 0,
 	spacial_cat = True,

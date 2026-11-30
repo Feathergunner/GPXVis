@@ -70,26 +70,26 @@ class ActivityNode(PathNode):
 			# compute stats relative to previous node:
 			self.distance_since_start = predecessor.distance_since_start + predecessor.length
 			self.time_since_start = predecessor.time_since_start + predecessor.time_delta
-			self.time_delta = self.timestamp - predecessor.timestamp
+			self.time_delta = (self.timestamp - predecessor.timestamp).total_seconds()
 			self.elevation_at_start = predecessor.elevation_at_start
 			self.elevation_relative = self.elevation-self.elevation_at_start
 			self.elevation_gain_since_start = predecessor.elevation_gain_since_start + max(0, self.elevation_delta)
 
 			if self.length > 0:
-				self.pace = (self.time_delta.total_seconds()/self.length)*(1000/60)
+				self.pace = (self.time_delta/self.length)*(1000/60)#(self.time_delta.total_seconds()/self.length)*(1000/60)
 				self.slope = (self.elevation_delta/self.length*100)
 			else:
 				self.pace = predecessor.pace
 				self.slope = predecessor.slope
-			if self.time_delta > datetime.timedelta(0):
-				self.speed = (self.length/1000)/(self.time_delta.total_seconds()/3600)
+			if self.time_delta > 0:#datetime.timedelta(0):
+				self.speed = (self.length/1000)/(self.time_delta/3600)#(self.length/1000)/(self.time_delta.total_seconds()/3600)
 			else:
 				self.speed = predecessor.speed
 		else:
 			# no previous node, init data:
 			self.distance_since_start = 0
-			self.time_since_start = datetime.timedelta(0)
-			self.time_delta = datetime.timedelta(0)
+			self.time_since_start = 0#datetime.timedelta(0)
+			self.time_delta = 0#datetime.timedelta(0)
 			self.elevation_at_start = self.elevation
 			self.elevation_relative = 0
 			self.elevation_gain_since_start = 0
@@ -120,7 +120,7 @@ class Split():
 		self.time_since_start = nodelist[0].time_since_start
 
 		self.length = sum([node.length for node in nodelist])
-		self.time_delta = sum([node.time_delta for node in nodelist], datetime.timedelta())
+		self.time_delta = sum([node.time_delta for node in nodelist])#, datetime.timedelta())
 
 		self.elevation = self._get_mean(nodelist, "elevation")
 		self.elevation_gain = sum([node.elevation_delta for node in nodelist])
