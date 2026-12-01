@@ -64,7 +64,7 @@ class GraphSpecificationObject(PlotSpecificationObject):
 			split_aggregates:bool=False,
 			records_highlight:bool=False,
 			records_only:bool=False,
-			name_base:str=""):
+			name_base:str="graph"):
 		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
 		self.key_x = key_x
 		self.key_y = key_y
@@ -103,7 +103,7 @@ class MapSpecificationObject(PlotSpecificationObject):
 			split_size:int=1000,
 			records_highlight:bool=False,
 			records_only:bool=False,
-			name_base:str=""):
+			name_base:str="map"):
 		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
 		# map parameters:
 		self.detaillevel = detaillevel
@@ -364,12 +364,12 @@ class ActivityPlotter(SubTask):
 		cbar.set_ticks(color_ticks)
 		cbar.set_ticklabels(color_tick_labels)
 
-	def _save_image_and_finish(self, result_filename:str, subfolder_name:str):
+	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int):
 		# save plot:
 		outputfolder = os.path.join("output", subfolder_name)
 		ensure_dir_exists(outputfolder)
 		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
-		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=PLOT_DPI)
+		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=_pad_inches, dpi=_dpi)
 		plt.close('all')
 		self.finish_progress()
 		return outputpath
@@ -490,7 +490,7 @@ class ActivityDataPlotter(ActivityPlotter):
 				self.progress += 1
 
 		result_filename = self._construct_plotname(self.gso, filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, "activities")
+		outputpath = self._save_image_and_finish(result_filename, "activities", _pad_inches=0.2, _dpi=PLOT_DPI)
 		return outputpath
 
 class ActivityMapPlotter(ActivityPlotter):
@@ -594,7 +594,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		plt.axis('off')
 
 		result_filename = self._construct_plotname(self.mso, filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, "maps")
+		outputpath = self._save_image_and_finish(result_filename, "maps", _pad_inches=0.0, _dpi=MAP_DPI)
 		return outputpath
 
 	def animate_routes(self):
