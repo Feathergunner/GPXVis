@@ -347,7 +347,7 @@ class ActivityPlotter(SubTask):
 	def _construct_plotname(self, so, prefix:str) -> str:
 		plotname = so.name_base
 		if len(prefix) > 0:
-			plotname = prefix+"_"
+			plotname = prefix+"_"+plotname
 		return plotname
 
 	def _setup_colorbar(self, pso:PlotSpecificationObject):
