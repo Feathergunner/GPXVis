@@ -177,7 +177,7 @@ def construct_pathnodes_from_activitydto(activity_dto:DBH.ActivityDTO) -> list:
 		gpxdata = gpxpy.parse(gpxfile)
 	return construct_pathnodes(gpxdata, activity_dto.start_gpx_index)
 
-def construct_splits(nodelist:list, split_dimension:str="length", split_size:int=1000) -> list:
+def construct_splits(nodelist:list, split_dimension:str="length", split_size:int=1000, start_offset:int=0) -> list:
 	#check if split_dimension is valid:
 	if not split_dimension in Split.VALID_SPLIT_DIMENSIONS:
 		## todo: raise exception
@@ -186,7 +186,7 @@ def construct_splits(nodelist:list, split_dimension:str="length", split_size:int
 	# constructs a set of splits that covers the full nodelist:
 	splits = []
 	activity_finished = False
-	current_node_index = 0
+	current_node_index = start_offset
 	while not activity_finished:
 		new_split_nodes = []
 		new_spit_size = 0

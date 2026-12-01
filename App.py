@@ -313,17 +313,9 @@ def runTourAnimation():
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 
-	print ("get activities for ids:", activity_ids)
-	activities = db.session.execute(
-		db.select(DBH.Activity)
-			.where(DBH.Activity.id.in_(activity_ids))
-	).scalars().all()
-
-	print (activities[0].name)
-
-	aim_ta.set_activities(activities)
+	aim_ta.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_ta.set_zoom(data.get("mapzoom", ""))
-	aim_ta.set_color_axis(int(data.get("color_key", "")))
+	#aim_ta.set_color_axis(int(data.get("color_key", "")))
 	aim_ta.set_animation_settings(int(data.get("animation_speedup", "")), int(data.get("animation_fps", "")), bool(data.get("animation_zoom_in", "")))
 	aim_ta.set_filename_prefix(data.get("filename", ""))
 	

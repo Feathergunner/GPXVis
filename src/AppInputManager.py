@@ -3,7 +3,6 @@
 
 import os
 
-from src import TourGraphPlotter as TGP
 from src.SubTask import SubTask
 from org import GPX_DIR
 
@@ -79,18 +78,17 @@ class AppInputManagerTourAnimation(AppInputManager):
 		self.zoom_in = zoom_in
 
 	def run_animation_builder(self):
-		## todo: implement via ActivityPlotter
+		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
-		#activitygraphs = []
-		#for activity in self.activities:
-		#	agc = AG.ActivityGraphConstructor()
-		#	self.add_task_child(agc)
-		#	activitygraphs.append(agc.build_from_database(activity))
-		#
-		## plot animation:
-		#tgp = TGP.TourGraphPlotter(activitygraphs, self.map_zoom_lvl, color_key=self.color_axis_id, add_legend=len(activitygraphs)>1, add_label=len(activitygraphs)<2, add_profile=len(activitygraphs)<2)
-		#self.add_task_child(tgp)
-		#tgp.create_tour_animation(split_type="time", split_size=self.speedup//self.fps, fps=self.fps, synchronize_start="no", zoom_in=self.zoom_in, result_filename=self.filename_prefix)
+		mso = Plotter.MapSpecificationObject(
+			split_type="time_delta",
+			split_size=self.speedup/self.fps,
+			detaillevel = self.map_zoom_lvl)#,
+			#key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+		plotter = Plotter.ActivityMapPlotter(activities, mso)
+		self.add_task_child(plotter)
+		plotter.animate_routes(filename_prefix=self.filename_prefix, fps=self.fps, zoom_in=self.zoom_in)
 		self.finish_progress()
 
 class AppInputManagerActivityData(AppInputManager):

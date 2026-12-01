@@ -1,13 +1,15 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
+import io
 import os
+import subprocess
 from datetime import datetime
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
 from matplotlib.collections import LineCollection
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
@@ -18,7 +20,18 @@ from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_va
 
 from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import LINECOLORS, DATA_KEYS_CATEGORICAL, PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, COLOR_KEYS_CONTINUOUS, COLOR_KEYS_CATEGORICAL
+from src.plotting.org_plotting import LINECOLORS, DATA_KEYS_CATEGORICAL, PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, COLOR_KEYS_CONTINUOUS, COLOR_KEYS_CATEGORICAL, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
+
+
+def fig2img(fig):
+	"""
+	Convert a Matplotlib figure to a PIL Image and return it
+	"""
+	buf = io.BytesIO()
+	fig.savefig(buf)
+	buf.seek(0)
+	img = Image.open(buf)
+	return img
 
 
 class PlotSpecificationObject():
@@ -208,10 +221,10 @@ class Activity():
 				if self.longitude_max is None or node.longitude>self.longitude_max:
 					self.longitude_max = node.longitude
 
-	def init_splits(self, split_type, split_size):
+	def init_splits(self, split_type, split_size:int, start_offset:int=0):
 		# construct splits:
 		self.full_activity = AP.Split(self.nodelist)
-		self.splits = AP.construct_splits(self.nodelist, split_type, split_size)
+		self.splits = AP.construct_splits(self.nodelist, split_type, split_size, start_offset)
 
 	def get_complete_splits(self):
 		return [s for s in self.splits if s.is_complete]
@@ -352,7 +365,6 @@ class ActivityPlotter(SubTask):
 
 	def _setup_colorbar(self, pso:PlotSpecificationObject):
 		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
-		#cmmap_norm = mpl.colors.Normalize(vmin=self.cm.min_value, vmax=self.cm.max_value)
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
 		cbar = plt.colorbar(sm, ax=self.axes, orientation='horizontal', pad=0.1, aspect=30)
@@ -364,7 +376,7 @@ class ActivityPlotter(SubTask):
 		cbar.set_ticks(color_ticks)
 		cbar.set_ticklabels(color_tick_labels)
 
-	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int):
+	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int) -> str:
 		# save plot:
 		outputfolder = os.path.join("output", subfolder_name)
 		ensure_dir_exists(outputfolder)
@@ -462,7 +474,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		self.axes.set_xlabel(self.gso.key_x.get_label_with_unit())
 		self.axes.set_ylabel(self.gso.key_y.get_label_with_unit())
 
-	def plot_data(self, filename_prefix:str=""):
+	def plot_data(self, filename_prefix:str="") -> str:
 		# parse activity data, construct splits:
 		for activity in self.activities:
 			activity.init_splits(self.gso.split_type, self.gso.split_size)
@@ -490,7 +502,7 @@ class ActivityDataPlotter(ActivityPlotter):
 				self.progress += 1
 
 		result_filename = self._construct_plotname(self.gso, filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, "activities", _pad_inches=0.2, _dpi=PLOT_DPI)
+		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_GRAPHS, _pad_inches=0.2, _dpi=PLOT_DPI)
 		return outputpath
 
 class ActivityMapPlotter(ActivityPlotter):
@@ -532,18 +544,19 @@ class ActivityMapPlotter(ActivityPlotter):
 		self.add_task_child(mapdownloader)
 
 		try:
-			#self.current_computation_description = "Downloading map"
 			mapdownloader.get_map()
 			mapimage = Image.open(mapdownloader.filepath)
 		
 			# set up figure:
 			im_x, im_y = mapimage.size
-			width_inches = im_x / (MAP_DPI)
-			height_inches = im_y / (MAP_DPI)
+			width_inches = im_x / MAP_DPI
+			height_inches = im_y / MAP_DPI
 
 			# init plot:
 			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=MAP_DPI)
-			#plt.figure(figsize=(width_inches, height_inches))
+			self.axes.set_zorder(1)
+			self.axes.set_position([0, 0, 1, 1])
+			self.axes.set_axis_off()
 
 			# update mso:
 			self.mso.dim_x = im_x
@@ -562,7 +575,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		for activity in self.activities:
 			activity.construct_routepoints(self.mso, self.cm)
 
-	def plot_routes(self, filename_prefix:str=""):
+	def plot_routes(self, filename_prefix:str="") -> str:
 		# parse activity data, construct splits:
 		for activity in self.activities:
 			activity.init_splits(self.mso.split_type, self.mso.split_size)
@@ -594,17 +607,114 @@ class ActivityMapPlotter(ActivityPlotter):
 		plt.axis('off')
 
 		result_filename = self._construct_plotname(self.mso, filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, "maps", _pad_inches=0.0, _dpi=MAP_DPI)
+		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_MAPS, _pad_inches=0.0, _dpi=MAP_DPI)
 		return outputpath
 
-	def animate_routes(self):
-		# create animation of routes on map
+	def animate_routes(self,
+			filename_prefix:str="",
+			fps:int=10,
+			synchronize_start:str="no",
+			zoom_in:bool=True,
+			img_dim:int=512) -> None:
+
+		# parse activity data, construct synchronized splits:
+		startindices = [0]*len(self.activities)
+		#if synchronize_start == "starttime":
+		#	startindices = self._find_common_startindex_by_timestamp()
+		#elif synchronize_start == "distance":
+		#	startindices = self._find_common_startindex_by_distance()	
+		for i in range(len(self.activities)):
+			self.activities[i].init_splits(self.mso.split_type, self.mso.split_size, startindices[i])
+
+		# download and construct map image:
+		self._construct_map()
+		# init colormanager:
+		self.cm = CM.ColorManager(self, self.mso)
+		# construct plot coordinates:
 		self._construct_routepoints()
 
-		if self.mso.key_color in COLOR_KEYS_CONTINUOUS:
-			self._setup_colorbar()
+		# init filename, required as target for ffmpeg output stream: 
+		outputfolder = os.path.join("output", SUBFOLDER_ANIMATIONS)
+		ensure_dir_exists(outputfolder)
+		result_filename = self._construct_plotname(self.mso, filename_prefix)
+		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename, "mp4")+".mp4")
 
+		if zoom_in:
+			# reset figure size
+			self.figure.set_size_inches(img_dim/self.figure.dpi, img_dim/self.figure.dpi)
+			self.mso.dim_x = img_dim
+			self.mso.dim_y = img_dim
+
+		# ffmpeg command with settings:
+		cmd = [
+			"ffmpeg",
+			"-y",
+			"-f", "rawvideo",
+			"-vcodec", "rawvideo",
+			"-pix_fmt", "rgba",
+			"-s", f"{self.mso.dim_x}x{self.mso.dim_y}",
+			"-r", str(fps),
+			"-i", "-",
+			"-an",
+			"-c:v", "libx264",
+			"-pix_fmt", "yuv420p",
+			outputpath
+		]
+
+		# init plot:
+		self.axes.set_axis_off()
+		figure_size_inches = self.figure.get_size_inches()
+		markerpoints = []
 		for i in range(len(self.activities)):
-			if i%10 == 0:
-				self.progress += 1
+			point, = self.axes.plot([], [], c=self.cm.get_color_by_activity(self.activities[i]), marker='o', markersize=400/MAP_DPI, zorder=20+i)
+			markerpoints.append(point)
+
+		current_split_id = 0
+		reached_final_split = False
+		with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+			while not reached_final_split:
+				# update process progress:
+				#self.progress += 1
+				segments = []
+				reached_final_split = True
+				for i in range(len(self.activities)):
+					remaining_splits = False
+					activity = self.activities[i]
+					if current_split_id < len(activity.splits):
+						remaining_splits = True
+						# get line segment for split:
+						if current_split_id > 0:
+							linepoints = [[self.activities[i].xs[current_split_id-1][-1], self.activities[i].ys[current_split_id-1][-1]]]
+						else:
+							linepoints = []
+						linepoints += [[self.activities[i].xs[current_split_id][k], self.activities[i].ys[current_split_id][k]] for k in range(len(self.activities[i].xs[current_split_id]))]
+						segments.append(np.asarray(linepoints))
+
+						endpoint_x = linepoints[-1][0]
+						endpoint_y = linepoints[-1][1]
+						markerpoints[i].set_data([[endpoint_x], [endpoint_y]])
+					if zoom_in and i == 0:
+						# zoom in to map section around current position:
+						x_min = int(endpoint_x - img_dim/2)
+						x_max = int(endpoint_x + img_dim/2)
+						y_min = int(endpoint_y + img_dim/2)
+						y_max = int(endpoint_y - img_dim/2)
+						self.axes.set_xlim(x_min, x_max)
+						self.axes.set_ylim(y_min, y_max)
+				
+				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+				reached_final_split = reached_final_split and not remaining_splits
+
+				# convert pyplot plot to PIL image:
+				frame = fig2img(plt.gcf())
+				draw = ImageDraw.Draw(frame)
+				# Send the frame directly to FFmpeg
+				proc.stdin.write(frame.tobytes())
+
+				current_split_id += 1
+
+		proc.stdin.close()
+		return_code = proc.wait()
+		if return_code != 0:
+			raise RuntimeError(f"FFmpeg exited with code {return_code}")
 		self.finish_progress()
