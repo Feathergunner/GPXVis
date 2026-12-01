@@ -90,12 +90,9 @@ class GraphSpecificationObject(PlotSpecificationObject):
 	def __str__(self):
 		return "GraphSpecificationObject: x:"+str(self.key_x.label)+"("+str(self.key_x.datasource)+"), y:"+str(self.key_y.label)+"("+str(self.key_y.datasource)+"), c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
 
+
 class MapSpecificationObject(PlotSpecificationObject):
 	def __init__(self,
-			dim_x:int,
-			dim_y:int,
-			latitude_min:float,
-			longitude_min:float,
 			detaillevel:int,
 			key_color:str="singular",
 			split_type:str="length",
@@ -104,14 +101,61 @@ class MapSpecificationObject(PlotSpecificationObject):
 			records_only:bool=False,
 			name_base:str=""):
 		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
+		# map parameters:
+		self.detaillevel = detaillevel
+		self.add_border = True
+
 		# map image size in pixel:
 		self.dim_x = dim_x
 		self.dim_y = dim_y
 
-		# map parameters:
+		# gps and maptile stats:
+		# gps range of activity nodes:
+		self.latitude_min = None
+		self.latitude_max = None
+		self.longitude_min = None
+		self.longitude_max = None
+
+		# map tile indices:
+		self.tile_x_min = None
+		self.tile_x_max = None
+		self.tile_y_min = None
+		self.tile_y_max = None
+		self.tile_x_range = None
+		self.tile_y_range = None
+
+		# gps coordinates of tiles:
+		self.latitude_mintile = None
+		self.latitude_maxtile = None
+		self.longitude_mintile = None
+		self.longitude_maxtile = None
+		self.tile_latitude_range = None
+		self.tile_longitude_range = None
+
+	def setup_map(self, latitude_min, latitude_max, longitude_min, longitude_max):
 		self.latitude_min = latitude_min
+		self.latitude_max = latitude_max
 		self.longitude_min = longitude_min
-		self.detaillevel = detaillevel
+		self.longitude_max = longitude_max
+
+		# get min/max tile coordinates:
+		self.tile_x_min, self.tile_y_min = osmmd.latlong_to_merccoords(self.latitude_min, self.longitude_min, self.detaillevel)
+		self.tile_x_max, self.tile_y_max = osmmd.latlong_to_merccoords(self.latitude_max, self.longitude_max, self.detaillevel)
+		self.tile_x_max += 1
+		self.tile_y_min += 1
+		if self.add_border:
+			self.tile_x_min -= 1
+			self.tile_x_max += 1
+			self.tile_y_min += 1
+			self.tile_y_max -= 1
+	
+		# compute tile ranges:
+		(self.latitude_mintile, self.longitude_mintile) = osmmd.tile_xy_to_latlon(self.tile_x_min, self.tile_y_min, self.detaillevel)
+		(self.latitude_maxtile, self.longitude_maxtile) = osmmd.tile_xy_to_latlon(self.tile_x_max, self.tile_y_max, self.detaillevel)
+		self.tile_latitude_range = self.latitude_maxtile - self.latitude_mintile
+		self.tile_longitude_range = self.longitude_maxtile - self.longitude_mintile
+		self.tile_x_range = self.tile_x_max - self.tile_x_min
+		self.tile_y_range = self.tile_y_max - self.tile_y_min
 
 class Activity():
 	'''
@@ -201,6 +245,24 @@ class Activity():
 		else:
 			return data
 
+	def _get_pathnode_point_on_map(self, node:AP.PathNode, mso:MapSpecificationObject) -> tuple:
+		'''	
+		constructs (x,y)-coords from a node's gps-datapoint, ready for lineplot
+		'''
+		x = None
+		y = None
+		if not node.is_valid():
+			return (x,y)
+
+		# compute pixel offsets:
+		# compute distance in full tiles from (0,0) on image:
+		relx = (node.longitude-mso.longitude_mintile)/mso.tile_longitude_range
+		rely = ((node.latitude-mso.latitude_mintile)/mso.tile_latitude_range)-1
+		# compute absolute pixel distances, consider 1-tile-border:
+		x = relx*(osmmd.MAP_DIM_TILE*mso.tile_x_range)
+		y = rely*(osmmd.MAP_DIM_TILE*mso.tile_y_range)
+		return (x, y)
+
 	def construct_plotpoints(self, gso:GraphSpecificationObject, cm:CM.ColorManager):
 		# given GraphSpecificationObject and ColorManager, construct x, y and colors for plotting
 		# reset data to be sure:
@@ -241,24 +303,27 @@ class Activity():
 						self.colors.append(self._get_color_for_split(split, gso, cm))
 
 	def construct_routepoints(self, mso:MapSpecificationObject, cm:CM.ColorManager):
-		# given MapSpecificationObject and ColorManager, construct x, y and colors for plotting		# reset data to be sure:
+		# given MapSpecificationObject and ColorManager, construct x, y and colors for plotting
+		# reset data to be sure:
 		self.xs = []
 		self.ys = []
 		self.colors = []
-		## todo
-
-		## todo: compute x,y image coordinates from lat/lon data
 
 		if mso.records_only:
-			## todo
-			pass
+			## todo: plot only records
+			for record in self.recordlist:
+				continue
 		else:
 			for split in self.splits:
-				self.xs.append(np.asarray([self._get_data(mso.key_x, split, node) for node in split.nodelist]))
-				self.ys.append(np.asarray([self._get_data(mso.key_y, split, node) for node in split.nodelist]))
+				points = [self._get_pathnode_point_on_map(node, mso) for node in split.nodelist]
+				self.xs.append(np.asarray([p[0] for p in points]))
+				self.ys.append(np.asarray([p[1] for p in points]))
 			if mso.records_highlight:
-				## todo
-				pass
+				## todo: set highlight color for nodes within record segments:
+				## and linewidth(?)
+				self.colors.append(self._get_color_for_split(split, mso, cm))
+			else:
+				self.colors.append(self._get_color_for_split(split, mso, cm))
 
 
 class ActivityPlotter(SubTask):
@@ -426,71 +491,35 @@ class ActivityMapPlotter(ActivityPlotter):
 	def __init__(self, activities:list, mso:MapSpecificationObject):
 		self.activities = activities
 		self.mso = mso
-
-		# gps and maptile stats: -> move to mso?
-		# gps range of activity nodes:
-		self.latitude_min = None
-		self.latitude_max = None
-		self.longitude_min = None
-		self.longitude_max = None
-
-		# map tile indices:
-		self.tile_x_min = None
-		self.tile_x_max = None
-		self.tile_y_min = None
-		self.tile_y_max = None
-		self.tile_x_range = None
-		self.tile_y_range = None
-
-		# gps coordinates of tiles:
-		self.latitude_mintile = None
-		self.latitude_maxtile = None
-		self.longitude_mintile = None
-		self.longitude_maxtile = None
-		self.tile_latitude_range = None
-		self.tile_longitude_range = None
 		super().__init__(activities)
 
 	def _construct_gps_stats(self) -> None:
 		'''
 		Computes all stats required for plotting the gpx data onto a map.
 		'''
+		latitude_min = None
+		latitude_max = None
+		longitude_min = None
+		longitude_max = None
 		# get min/max lon/lat from all nodes:
 		for activity in self.activities:
 			activity.init_gps_range()
-			if self.latitude_min is None or self.latitude_min > activity.latitude_min:
-				self.latitude_min = activity.latitude_min
-			if self.latitude_max is None or self.latitude_max < activity.latitude_max:
-				self.latitude_max = activity.latitude_max
-			if self.longitude_min is None or self.longitude_min > activity.longitude_min:
-				self.longitude_min = activity.longitude_min
-			if self.longitude_max is None or self.longitude_max < activity.longitude_max:
-				self.longitude_max = activity.longitude_max
-	
-			# get min/max tile coordinates:
-			self.tile_x_min, self.tile_y_min = osmmd.latlong_to_merccoords(self.latitude_min, self.longitude_min, self.zoom)
-			self.tile_x_max, self.tile_y_max = osmmd.latlong_to_merccoords(self.latitude_max, self.longitude_max, self.zoom)
-			self.tile_x_max += 1
-			self.tile_y_min += 1
-			if self.add_border:
-				self.tile_x_min -= 1
-				self.tile_x_max += 1
-				self.tile_y_min += 1
-				self.tile_y_max -= 1
-	
-			# compute tile ranges:
-			(self.latitude_mintile, self.longitude_mintile) = osmmd.tile_xy_to_latlon(self.tile_x_min, self.tile_y_min, self.zoom)
-			(self.latitude_maxtile, self.longitude_maxtile) = osmmd.tile_xy_to_latlon(self.tile_x_max, self.tile_y_max, self.zoom)
-			self.tile_latitude_range = self.latitude_maxtile - self.latitude_mintile
-			self.tile_longitude_range = self.longitude_maxtile - self.longitude_mintile
-			self.tile_x_range = self.tile_x_max - self.tile_x_min
-			self.tile_y_range = self.tile_y_max - self.tile_y_min
+			if latitude_min is None or latitude_min > activity.latitude_min:
+				latitude_min = activity.latitude_min
+			if latitude_max is None or latitude_max < activity.latitude_max:
+				latitude_max = activity.latitude_max
+			if longitude_min is None or longitude_min > activity.longitude_min:
+				longitude_min = activity.longitude_min
+			if longitude_max is None or longitude_max < activity.longitude_max:
+				longitude_max = activity.longitude_max
+
+		self.mso.setup_map(latitude_min, latitude_max, longitude_min, longitude_max)
 
 	def _construct_map(self) -> None:
 		# prepare stats:
 		self._construct_gps_stats()
 		# get map:
-		mapdownloader = osmmd.OSMMapDownloader(self.latitude_min, self.latitude_max, self.longitude_min, self.longitude_max, zoom=self.zoom, add_border=self.add_border)
+		mapdownloader = osmmd.OSMMapDownloader(self.mso.latitude_min, self.mso.latitude_max, self.mso.longitude_min, self.mso.longitude_max, zoom=self.mso.detaillevel, add_border=mso.add_border)
 		self.add_task_child(mapdownloader)
 
 		try:
@@ -499,7 +528,6 @@ class ActivityMapPlotter(ActivityPlotter):
 			mapimage = Image.open(mapdownloader.filepath)
 		
 			# set up figure:
-			#self.current_computation_description = "Set up map image"
 			im_x, im_y = mapimage.size
 			width_inches = im_x / (MAP_DPI)
 			height_inches = im_y / (MAP_DPI)
@@ -510,29 +538,13 @@ class ActivityMapPlotter(ActivityPlotter):
 		except FileNotFoundError:
 			print ("no map image. plot route graph without map.")
 
-	def _get_node_xy_coords(self, node:AP.PathNode) -> tuple:
-		'''	
-		constructs (x,y)-coords from a node's gps-datapoint, ready for lineplot
-		'''
-		x = None
-		y = None
-		if not node.is_valid():
-			return (x,y)
-
-		# compute pixel offsets:
-		# compute distance in full tiles from (0,0) on image:
-		relx = (node.longitude-self.longitude_mintile)/self.tile_longitude_range
-		rely = ((node.latitude-self.latitude_mintile)/self.tile_latitude_range)-1
-		# compute absolute pixel distances, consider 1-tile-border:
-		x = relx*(osmmd.MAP_DIM_TILE*self.tile_x_range)
-		y = rely*(osmmd.MAP_DIM_TILE*self.tile_y_range)
-		return (x, y)
-
 	def _construct_routepoints(self):
 		for activity in self.activities:
 			activity.construct_routepoints(self.mso, self.cm)
 
 	def plot_routes(self):
+		self._construct_gps_stats()
+		self._construct_map()
 		# plot routes on map
 		self._construct_routepoints()
 
