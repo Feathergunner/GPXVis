@@ -58,6 +58,19 @@ class AppInputManagerRouteMap(AppInputManager):
 		self.ref_lon = ref_lon
 
 	def run_plotter(self):
+		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
+
+		mso = Plotter.MapSpecificationObject(
+			latitude_min = self.ref_lat,
+			longitude_min = self.self.lon_ref,
+			detaillevel = self.map_zoom_lvl,
+			key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+		plotter = Plotter.ActivityDataPlotter(activities, pso)
+		self.add_task_child(plotter)
+		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
+
+
 		# sort activities by athlete:
 		activities_by_athlete = {}
 		for activity in self.activities:
@@ -146,11 +159,11 @@ class AppInputManagerActivityData(AppInputManager):
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
-		pso = Plotter.PlotSpecificationObject(
+		gso = Plotter.GraphSpecificationObject(
 			key_x=AxisSpecs.ALL_AXES[self.axis_x_id],
 			key_y=AxisSpecs.ALL_AXES[self.axis_y_id],
 			key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
-		plotter = Plotter.ActivityDataPlotter(activities, pso)
+		plotter = Plotter.ActivityDataPlotter(activities, gso)
 		self.add_task_child(plotter)
 		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
 		self.finish_progress()

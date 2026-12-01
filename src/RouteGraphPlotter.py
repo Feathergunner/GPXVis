@@ -49,7 +49,6 @@ class RouteGraphPlotter(SubTask):
 		return filename
 
 	### PLOT GRAPH ON MAP:
-
 	def _construct_gps_stats(self) -> None:
 		'''
 		Computes all stats required for plotting the gpx data onto a map.

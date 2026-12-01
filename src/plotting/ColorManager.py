@@ -12,9 +12,9 @@ from src.misc import get_sanitized_value
 COLORS_CATEGORICAL = LINECOLORS
 
 class ColorManager():
-	def __init__(self, plotter, so):
+	def __init__(self, plotter, pso):
 		self.plotter = plotter # ActivityPlotter
-		self.color_key = so.key_color # AxisSpecs
+		self.color_key = pso.key_color # AxisSpecs
 
 		self.element_id_to_color_id = {}
 		self.min_value = None
