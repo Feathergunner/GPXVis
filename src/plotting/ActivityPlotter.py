@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-import string
 
 import os
+from datetime import datetime
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
 from matplotlib.collections import LineCollection
-from datetime import datetime
+from PIL import Image
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
@@ -47,6 +48,9 @@ class PlotSpecificationObject():
 		# if records_only == True, only record segments are plotted
 
 		self.name_base = name_base
+
+	def __str__(self):
+		return "PlotSpecificationObject: c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
 
 
 class GraphSpecificationObject(PlotSpecificationObject):
@@ -94,7 +98,7 @@ class GraphSpecificationObject(PlotSpecificationObject):
 class MapSpecificationObject(PlotSpecificationObject):
 	def __init__(self,
 			detaillevel:int,
-			key_color:str="singular",
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
 			split_type:str="length",
 			split_size:int=1000,
 			records_highlight:bool=False,
@@ -106,8 +110,8 @@ class MapSpecificationObject(PlotSpecificationObject):
 		self.add_border = True
 
 		# map image size in pixel:
-		self.dim_x = dim_x
-		self.dim_y = dim_y
+		self.dim_x = None#dim_x
+		self.dim_y = None#dim_y
 
 		# gps and maptile stats:
 		# gps range of activity nodes:
@@ -318,12 +322,12 @@ class Activity():
 				points = [self._get_pathnode_point_on_map(node, mso) for node in split.nodelist]
 				self.xs.append(np.asarray([p[0] for p in points]))
 				self.ys.append(np.asarray([p[1] for p in points]))
-			if mso.records_highlight:
-				## todo: set highlight color for nodes within record segments:
-				## and linewidth(?)
-				self.colors.append(self._get_color_for_split(split, mso, cm))
-			else:
-				self.colors.append(self._get_color_for_split(split, mso, cm))
+				if mso.records_highlight:
+					## todo: set highlight color for nodes within record segments:
+					## and linewidth(?)
+					self.colors.append(self._get_color_for_split(split, mso, cm))
+				else:
+					self.colors.append(self._get_color_for_split(split, mso, cm))
 
 
 class ActivityPlotter(SubTask):
@@ -346,19 +350,29 @@ class ActivityPlotter(SubTask):
 			plotname = prefix+"_"
 		return plotname
 
-	def _setup_colorbar(self, so:SpecificationObject):
+	def _setup_colorbar(self, pso:PlotSpecificationObject):
 		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
 		#cmmap_norm = mpl.colors.Normalize(vmin=self.cm.min_value, vmax=self.cm.max_value)
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
 		cbar = plt.colorbar(sm, ax=self.axes, orientation='horizontal', pad=0.1, aspect=30)
 		color_ticks, color_tick_labels = self.cm.get_color_legend_data()
-		colorbar_label = so.key_color.label
-		if len(so.key_color.unit) > 0:
-			colorbar_label += " ("+so.key_color.unit+")"
+		colorbar_label = pso.key_color.label
+		if len(pso.key_color.unit) > 0:
+			colorbar_label += " ("+pso.key_color.unit+")"
 		cbar.set_label(colorbar_label)
 		cbar.set_ticks(color_ticks)
 		cbar.set_ticklabels(color_tick_labels)
+
+	def _save_image_and_finish(self, result_filename:str, subfolder_name:str):
+		# save plot:
+		outputfolder = os.path.join("output", subfolder_name)
+		ensure_dir_exists(outputfolder)
+		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
+		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=PLOT_DPI)
+		plt.close('all')
+		self.finish_progress()
+		return outputpath
 
 
 class ActivityDataPlotter(ActivityPlotter):
@@ -468,23 +482,15 @@ class ActivityDataPlotter(ActivityPlotter):
 				segments = []
 				for j in range(len(self.activities[i].splits)):
 					points = np.asarray([[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))])
-					#print (points)
 					segments.append(points)
 				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
-				#self.axes.plot(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors)
 			elif self.plottype == "scatterplot":
 				self.axes.scatter(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors)
 			if (i>0 and i%10 == 0):
 				self.progress += 1
 
-		# save plot:
-		outputfolder = os.path.join("output", "activities")
-		ensure_dir_exists(outputfolder)
-		result_filename = self._construct_plotname(filename_prefix)
-		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
-		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=PLOT_DPI)
-		plt.close('all')
-		self.finish_progress()
+		result_filename = self._construct_plotname(self.gso, filename_prefix)
+		outputpath = self._save_image_and_finish(result_filename, "activities")
 		return outputpath
 
 class ActivityMapPlotter(ActivityPlotter):
@@ -516,10 +522,13 @@ class ActivityMapPlotter(ActivityPlotter):
 		self.mso.setup_map(latitude_min, latitude_max, longitude_min, longitude_max)
 
 	def _construct_map(self) -> None:
+		'''
+		Construct a map that covers the required GPS frame, download map tiles if neccessary.
+		'''
 		# prepare stats:
 		self._construct_gps_stats()
 		# get map:
-		mapdownloader = osmmd.OSMMapDownloader(self.mso.latitude_min, self.mso.latitude_max, self.mso.longitude_min, self.mso.longitude_max, zoom=self.mso.detaillevel, add_border=mso.add_border)
+		mapdownloader = osmmd.OSMMapDownloader(self.mso.latitude_min, self.mso.latitude_max, self.mso.longitude_min, self.mso.longitude_max, zoom=self.mso.detaillevel, add_border=self.mso.add_border)
 		self.add_task_child(mapdownloader)
 
 		try:
@@ -531,7 +540,14 @@ class ActivityMapPlotter(ActivityPlotter):
 			im_x, im_y = mapimage.size
 			width_inches = im_x / (MAP_DPI)
 			height_inches = im_y / (MAP_DPI)
-			plt.figure(figsize=(width_inches, height_inches))
+
+			# init plot:
+			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=MAP_DPI)
+			#plt.figure(figsize=(width_inches, height_inches))
+
+			# update mso:
+			self.mso.dim_x = im_x
+			self.mso.dim_y = im_y
 		
 			# plot map:
 			plt.imshow(mapimage)
@@ -539,22 +555,47 @@ class ActivityMapPlotter(ActivityPlotter):
 			print ("no map image. plot route graph without map.")
 
 	def _construct_routepoints(self):
+		'''
+		Given a fully configured MapSpecificationObject and a ColorManager,
+		construct for every activity the x,y-coordinates of the route in the image dimension.
+		'''
 		for activity in self.activities:
 			activity.construct_routepoints(self.mso, self.cm)
 
-	def plot_routes(self):
-		self._construct_gps_stats()
+	def plot_routes(self, filename_prefix:str=""):
+		# parse activity data, construct splits:
+		for activity in self.activities:
+			activity.init_splits(self.mso.split_type, self.mso.split_size)
+		# download and construct map image:
 		self._construct_map()
-		# plot routes on map
+		# init colormanager:
+		self.cm = CM.ColorManager(self, self.mso)
+		# construct plot coordinates:
 		self._construct_routepoints()
 
 		if self.mso.key_color in COLOR_KEYS_CONTINUOUS:
 			self._setup_colorbar()
 
+		# plot routes on map
 		for i in range(len(self.activities)):
-			if i%10 == 0:
+			segments = []
+			for j in range(len(self.activities[i].splits)):
+				if j>0:
+					points = [[self.activities[i].xs[j-1][-1], self.activities[i].ys[j-1][-1]]]
+				else:
+					points = []
+				points += [[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))]
+				segments.append(np.asarray(points))
+			self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+			if (i>0 and i%10 == 0):
 				self.progress += 1
-		self.finish_progress()
+
+		plt.tight_layout()
+		plt.axis('off')
+
+		result_filename = self._construct_plotname(self.mso, filename_prefix)
+		outputpath = self._save_image_and_finish(result_filename, "maps")
+		return outputpath
 
 	def animate_routes(self):
 		# create animation of routes on map

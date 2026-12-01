@@ -155,7 +155,7 @@ async function renameActivities() {
 
 async function runMapPlotter() {
 	/*
-	Initiates the RouteGraphPlotter
+	Initiates plotting map of activities
 	*/
 
 	const response = await fetch("/api/runMapPlotter", {
@@ -165,8 +165,6 @@ async function runMapPlotter() {
 		},
 		body: JSON.stringify({
 			activity_ids: getFromSelection("cb_activity_id"),
-			lat: document.getElementById("inputLatitude").value,
-			lon: document.getElementById("inputLongitude").value,
 			mapzoom: mapzoom,
 			filename: document.getElementById("input_filename").value
 		})
@@ -176,7 +174,7 @@ async function runMapPlotter() {
 
 async function runTourPlotter() {
 	/*
-	Initiates the TourGraphPlotter
+	Initiates creating tour animation
 	*/
 	const response = await fetch("/api/runTourAnimation", {
 		method: "POST",
@@ -198,7 +196,7 @@ async function runTourPlotter() {
 
 async function runDataPlotter() {
 	/*
-	Initiates the RouteProfilePlotter
+	Initiates plotting graph of activity data
 	*/
 	const response = await fetch("/api/runDataPlotter", {
 		method: "POST",

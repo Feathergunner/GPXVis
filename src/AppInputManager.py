@@ -3,8 +3,6 @@
 
 import os
 
-from src import RouteGraph as RG
-from src import RouteGraphPlotter as RGP
 from src import TourGraphPlotter as TGP
 from src.SubTask import SubTask
 from org import GPX_DIR
@@ -53,61 +51,17 @@ class AppInputManagerRouteMap(AppInputManager):
 		retstr += "Map zoom level: "+str(self.map_zoom_lvl)+"\n"
 		return retstr
 
-	def set_reference_area(self, ref_lat:float, ref_lon:float):
-		self.ref_lat = ref_lat
-		self.ref_lon = ref_lon
-
 	def run_plotter(self):
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
 		mso = Plotter.MapSpecificationObject(
-			latitude_min = self.ref_lat,
-			longitude_min = self.self.lon_ref,
-			detaillevel = self.map_zoom_lvl,
-			key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
-		plotter = Plotter.ActivityDataPlotter(activities, pso)
+			detaillevel = self.map_zoom_lvl)#,
+			#key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+		plotter = Plotter.ActivityMapPlotter(activities, mso)
 		self.add_task_child(plotter)
-		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
+		self.outputfilepath = plotter.plot_routes(filename_prefix=self.filename_prefix)
 
-
-		# sort activities by athlete:
-		activities_by_athlete = {}
-		for activity in self.activities:
-			athlete_id = activity.athlete_id
-			if athlete_id not in activities_by_athlete:
-				activities_by_athlete[athlete_id] = []
-			activities_by_athlete[athlete_id].append(activity)
-
-		# construct a seperate routegraph for each athlete:
-		routegraphconstructors = []
-		for athlete_id in activities_by_athlete:
-			rgc = RG.RouteGraphConstructor(
-				activities = activities_by_athlete[athlete_id],
-				lat_ref = self.ref_lat,
-				lon_ref = self.ref_lon,
-				name = activities_by_athlete[athlete_id][0].type_name+"_by_"+activities_by_athlete[athlete_id][0].athlete_name
-				)
-			self.add_task_child(rgc)
-			routegraphconstructors.append(rgc)
-		routegraphs = []
-		for rgc in routegraphconstructors:
-			rg = rgc.get_routegraph()
-			if not rg.is_empty():
-				routegraphs.append(rg)
-		if len(routegraphs) == 0:
-			## todo: raise exception
-			self.outputfilepath = None
-			print ("Error! No routes found!")
-			self.finish_progress()
-			return self.outputfilepath
-		# plot the routegraphs:
-		rgp = RGP.RouteGraphPlotter(routegraphs, self.map_zoom_lvl)
-		self.add_task_child(rgp)
-		filename = rgp.construct_filename("")
-		if self.filename_prefix is not None and len(self.filename_prefix) > 0:
-			filename = self.filename_prefix+"_"+filename
-		self.outputfilepath = rgp.plot(filename)
 		self.finish_progress()
 		return self.outputfilepath
 
@@ -125,7 +79,9 @@ class AppInputManagerTourAnimation(AppInputManager):
 		self.zoom_in = zoom_in
 
 	def run_animation_builder(self):
-		activitygraphs = []
+		## todo: implement via ActivityPlotter
+
+		#activitygraphs = []
 		#for activity in self.activities:
 		#	agc = AG.ActivityGraphConstructor()
 		#	self.add_task_child(agc)
@@ -184,6 +140,8 @@ class AppInputManagerRecordData(AppInputManagerActivityData):
 			return
 
 	def run_plotter(self):
+		## todo: implement via ActivityPlotter
+
 		#rpp = RPP.RouteProfilePlotter(self.activities)
 		#self.add_task_child(rpp)
 		#rpp.parse_data()

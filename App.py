@@ -344,13 +344,10 @@ def run_MapPlotter():
 	data = request.get_json()
 
 	activity_ids = data.get("activity_ids", "")
-	ref_lat = float(data.get("lat", ""))
-	ref_lon = float(data.get("lon", ""))
 	mapzoom = data.get("mapzoom", "")
 	filename = data.get("filename", "")
-	
+
 	aim_rmap.set_activities(DBH.get_activities_by_ids(activity_ids))
-	aim_rmap.set_reference_area(float(ref_lat), float(ref_lon))
 	aim_rmap.set_zoom(int(mapzoom))
 	aim_rmap.set_filename_prefix(filename)
 	
