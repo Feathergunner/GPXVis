@@ -7,7 +7,8 @@ import gpxpy
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
-from src import DatabaseHandler as DBH
+from src.database import Activity, Records
+from src.database.DBinit import db
 
 from org import GPX_DIR
 
@@ -69,15 +70,15 @@ class ActivityMetadata():
 		self.elevation_gain = elevation_gain
 
 
-def check_for_missing_records(activity:DBH.ActivityDTO) -> list:
+def check_for_missing_records(activity:Activity.ActivityDTO) -> list:
 	'''
-	Given a DBH.ActivityDTO, checks if this activity qualifies for any recordtype for which no recorddata yet exists.
+	Given a database.Activity.ActivityDTO, checks if this activity qualifies for any recordtype for which no recorddata yet exists.
 	Needs to be run within app_context!
 
-	Returns the list of DBH.RecordType that contains all recordtypes for which this activity qualifies but that are not yet in the database.
+	Returns the list of database.Record.RecordType that contains all recordtypes for which this activity qualifies but that are not yet in the database.
 	'''
-	relevant_recordtypes = DBH.get_recordtypes_by_(activity.activitytype_id)
-	existing_recordtype_ids = [record.recordtype_id for record in DBH.get_recorddata_by_([activity.id])]
+	relevant_recordtypes = Record.get_recordtypes_by_(activity.activitytype_id)
+	existing_recordtype_ids = [record.recordtype_id for record in Record.get_recorddata_by_([activity.id])]
 	missing_recordtypes = []
 	for recordtype in relevant_recordtypes:
 		if recordtype.id not in existing_recordtype_ids and recordtype.distance*1000<activity.distance:
@@ -87,7 +88,7 @@ def check_for_missing_records(activity:DBH.ActivityDTO) -> list:
 
 
 class RecordUpdater(SubTask):
-	def __init__(self, activity:DBH.ActivityDTO, nodelist:list, missing_recordtypes:list):
+	def __init__(self, activity:Activity.ActivityDTO, nodelist:list, missing_recordtypes:list):
 		self.activity = activity
 		self.nodelist = nodelist
 		self.missing_recordtypes = missing_recordtypes
@@ -103,7 +104,7 @@ class RecordUpdater(SubTask):
 	def _compute_records(self) -> list:
 		'''
 		Parses activity graph and computes records.
-		Returns a list of DBH.RecordData
+		Returns a list of database.Record.RecordData
 		'''
 		# init helper datastructure:
 		n_types = len(self.missing_recordtypes)
@@ -149,7 +150,7 @@ class RecordUpdater(SubTask):
 		recorddata = []
 		for t_i in range(n_types):
 			if best_times[t_i] is not None:
-				recorddata.append(DBH.RecordData(
+				recorddata.append(Record.RecordData(
 					recordtype_id	= self.missing_recordtypes[t_i].id,
 					athlete_id		= self.activity.athlete_id,
 					activity_id		= self.activity.id,
@@ -189,7 +190,7 @@ class ActivityUploader(SubTask):
 				gpxfile.save(target_filepath)
 	
 				# Add data to database:
-				new_activity = DBH.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)
+				new_activity = Activity.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)
 				self.progress += 1
 
 				# create record data:
@@ -199,8 +200,8 @@ class ActivityUploader(SubTask):
 				recorddata = ru.get_missing_records()
 				# add to database:
 				for record in recorddata:
-					DBH.db.session.add(record)
-				DBH.db.session.commit()
+					db.session.add(record)
+				db.session.commit()
 	
 				# create preview image:
 				## todo

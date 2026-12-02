@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
-from src import DatabaseHandler as DBH
 from src import OSMMapDownloader as osmmd
 
 from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value
@@ -183,7 +182,8 @@ class Activity():
 
 	Contains functionalities to construct a plot
 	'''
-	def __init__(self, activity_dto:DBH.ActivityDTO, nodelist:list, recordlist:list=[]):
+	def __init__(self, activity_dto, nodelist:list, recordlist:list=[]):
+		# database.Activity.ActivityDTO:
 		self.activity_dto = activity_dto
 		# list of AP.NodeList:
 		self.nodelist = nodelist
@@ -212,7 +212,7 @@ class Activity():
 		'''
 		check all relevant nodes to determine range of gps coordinates:
 		'''
-		nodelist = []
+		nodelists = []
 		if pso is not None and pso.records_only:
 			for record_id in self.recordsplits:
 				nodelists.append(self.recordsplits[record_id].nodelist)

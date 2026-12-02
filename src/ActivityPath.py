@@ -6,8 +6,6 @@ import datetime
 import numpy as np
 
 from src.misc_geometry import get_latlon_vector_length
-from src import DatabaseHandler as DBH
-
 from org import GPX_KEYS_HEARTRATE, GPX_KEYS_CADENCE
 
 class PathNode():
@@ -219,7 +217,8 @@ def construct_pathnodes(gpxdata, start_gpx_index:int=0) -> list:
 					predecessor = new_node
 	return nodelist
 
-def construct_pathnodes_from_activitydto(activity_dto:DBH.ActivityDTO) -> list:
+def construct_pathnodes_from_activitydto(activity_dto) -> list:
+	# activity_dto: database.Activity.ActivityDTO
 	gpxdata = None
 	with open(activity_dto.filepath, 'r') as gpxfile:
 		gpxdata = gpxpy.parse(gpxfile)
@@ -257,7 +256,8 @@ def construct_splits(nodelist:list, split_dimension:str="length", split_size:int
 				splits.append(Split(new_split_nodes, is_complete = False))
 	return splits
 
-def construct_splits_from_recorddata(nodelist:list, record:DBH.RecordDataDTO):
+def construct_splits_from_recorddata(nodelist:list, record):
+	# record: database.Record.RecordDataDTO
 	# constructs one split from the sublist that is defined by the record
 
 	start_node_id = None
