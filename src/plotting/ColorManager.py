@@ -23,14 +23,14 @@ class ColorManager():
 		self.continuous_ticks = []
 		self.continuous_ticks_labels = []
 
-		self._setup()
+		self._setup(pso)
 
 	def __str__(self):
 		retstr = "ColorManager:\n"
 		retstr += "  element_id_to_color_id:"+str(self.element_id_to_color_id)
 		return retstr
 
-	def _setup(self) -> None:
+	def _setup(self, pso) -> None:
 		'''
 		parses the activities to determine parameters by which colors are decided
 		'''
@@ -56,7 +56,11 @@ class ColorManager():
 				if self.color_key.datasource == AxisDataSource.PATHNODE:
 					values = [getattr(node, self.color_key.key) for node in activity.nodelist]
 				elif self.color_key.datasource == AxisDataSource.SPLIT:
-					values = [getattr(split, self.color_key.key) for split in activity.get_complete_splits()]
+					if pso.records_only:
+						splits = [activity.recordsplits[id] for id in activity.recordsplits]
+					else:
+						splits = activity.get_complete_splits()
+					values = [getattr(split, self.color_key.key) for split in splits]
 				elif self.color_key.datasource == AxisDataSource.ACTIVITY:
 					values = [getattr(activity.full_activity, self.color_key.key)]
 				elif self.color_key == AXIS_DATE:

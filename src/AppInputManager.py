@@ -128,21 +128,23 @@ class AppInputManagerRecordData(AppInputManagerActivityData):
 		AppInputManager.__init__(self, "AppInputManagerRecordData", 1)
 		self.axis_x_id = None
 		self.axis_y_id = None
-		self.timeframes = None
+		self.recordslists = None
 
-	def set_timeframes(self, min_times:list, max_times:list):
-		if len(min_times) == len(max_times):
-			self.timeframes = [[min_times[i], max_times[i]] for i in range(len(min_times))]
-		else:
-			## todo: raise exception or print warning
-			return
+	def set_records(self, recordslists:list):
+		self.recordslists = recordslists
 
 	def run_plotter(self):
-		## todo: implement via ActivityPlotter
-
-		#rpp = RPP.RouteProfilePlotter(self.activities)
-		#self.add_task_child(rpp)
-		#rpp.parse_data()
-		#self.outputfilepath = rpp.plot(self.axis_x_key, self.axis_y_key, self.color_key, basename=self.filename_prefix, timeframes=self.timeframes)
+		# plot datagraph of records:
+		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+		activities = [Plotter.Activity(self.activities[i], nodelists[i], self.recordslists[i]) for i in range(len(self.activities))]
+		
+		gso = Plotter.GraphSpecificationObject(
+			key_x=AxisSpecs.ALL_AXES[self.axis_x_id],
+			key_y=AxisSpecs.ALL_AXES[self.axis_y_id],
+			key_color=AxisSpecs.ALL_AXES[self.color_axis_id],
+			records_only=True)
+		plotter = Plotter.ActivityDataPlotter(activities, gso)
+		self.add_task_child(plotter)
+		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
 		self.finish_progress()
-		#return self.outputfilepath
+		return self.outputfilepath

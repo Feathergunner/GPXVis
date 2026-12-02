@@ -9,14 +9,12 @@ from flask_alembic import Alembic
 from src import ActivityUploader as AU
 from src import AppInputManager as AIM
 from src import SubTask
-from src import __ActivityGraph as AG
 from src import DatabaseHandler as DBH
 from src.DatabaseHandler import db
 from src.misc import ensure_dir_exists, check_gps_range
 from src.misc_files import get_metadata_from_file
 
 from org import GPX_DIR
-#from src.plotting.org_plotting import AXIS_DIM_CONT, AXIS_DIM_CAT, AXIS_DOM_COLOR
 from src.plotting.AxisSpecs import ALL_AXES_DICT
 
 app = Flask(__name__)
@@ -385,16 +383,14 @@ def run_RecordPlotter():
 	filename = data.get("filename", "")
 
 	records_and_activities = DBH.get_recorddata_and_activity_by_record_ids(recorddata_ids)
-	records = [rec_and_act[0] for rec_and_act in records_and_activities]
+	records = [[rec_and_act[0]] for rec_and_act in records_and_activities]
 	activities = [rec_and_act[1] for rec_and_act in records_and_activities]
-	timeframe_starts = [record.starttime for record in records]
-	timeframe_ends = [record.starttime+record.time for record in records]
 
 	aim_rd.set_activities(activities)
-	aim_rd.set_timeframes(timeframe_starts, timeframe_ends)
+	aim_rd.set_records(records)
 	aim_rd.set_key_x(int(data.get("axis_x", "")))
 	aim_rd.set_key_y(int(data.get("axis_y", "")))
-	aim_rd.et_color_axis(int(data.get("color_key", "")))
+	aim_rd.set_color_axis(int(data.get("color_key", "")))
 	aim_rd.set_filename_prefix(filename)
 
 	current_job = aim_rd
@@ -424,7 +420,6 @@ def get_computation_progress():
 	global current_job
 	if current_job is not None:
 		print ("CURRENT JOB: "+str(current_job.get_current_taskname()))
-		#print (str(current_job))
 		progress = current_job.get_progress_dict()
 	else:
 		progress = {
@@ -496,12 +491,5 @@ if __name__ == "__main__":
 		#print ("... check for missing records ...")
 		#all_activities = DBH.get_activities_by_()
 		#for activity in all_activities:
-		#	missing_records = AG.check_for_missing_records(activity)
-		#	if len(missing_records) > 0:
-		#		print ("   ... found activity with missing records:", activity.id)
-		#		# some records are missing for this activity
-		#		agc = AG.ActivityGraphConstructor()
-		#		agraph = agc.build_from_database(activity)
-		#		updater = AG.RecordUpdater(agraph)
-		#		updater.update_records(missing_records)
+		#	...
 	app.run(debug=False)

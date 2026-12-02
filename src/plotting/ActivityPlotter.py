@@ -194,6 +194,8 @@ class Activity():
 		self.full_activity = None
 		# activity splits:
 		self.splits = []
+		# record splits:
+		self.recordsplits = {}
 
 		# gps range:
 		self.latitude_min  = None
@@ -206,25 +208,35 @@ class Activity():
 		self.ys = []
 		self.colors = []
 
-	def init_gps_range(self):
+	def init_gps_range(self, pso:PlotSpecificationObject=None):
 		'''
-		traverses nodelist to determine range of gps coordinates:
+		check all relevant nodes to determine range of gps coordinates:
 		'''
-		for node in self.nodelist:
-			if node.is_valid():
-				if self.latitude_min is None or node.latitude<self.latitude_min:
-					self.latitude_min = node.latitude
-				if self.latitude_max is None or node.latitude>self.latitude_max:
-					self.latitude_max = node.latitude
-				if self.longitude_min is None or node.longitude<self.longitude_min:
-					self.longitude_min = node.longitude
-				if self.longitude_max is None or node.longitude>self.longitude_max:
-					self.longitude_max = node.longitude
+		nodelist = []
+		if pso is not None and pso.records_only:
+			for record_id in self.recordsplits:
+				nodelists.append(self.recordsplits[record_id].nodelist)
+		else:
+			nodelists.append(self.nodelist)
+		for nodelist in nodelists:
+			for node in nodelist:
+				if node.is_valid():
+					if self.latitude_min is None or node.latitude<self.latitude_min:
+						self.latitude_min = node.latitude
+					if self.latitude_max is None or node.latitude>self.latitude_max:
+						self.latitude_max = node.latitude
+					if self.longitude_min is None or node.longitude<self.longitude_min:
+						self.longitude_min = node.longitude
+					if self.longitude_max is None or node.longitude>self.longitude_max:
+						self.longitude_max = node.longitude
 
-	def init_splits(self, split_type, split_size:int, start_offset:int=0):
+	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:PlotSpecificationObject=None):
 		# construct splits:
 		self.full_activity = AP.Split(self.nodelist)
-		self.splits = AP.construct_splits(self.nodelist, split_type, split_size, start_offset)
+		if pso is None or not pso.records_only:
+			self.splits = AP.construct_splits(self.nodelist, split_type, split_size, start_offset)
+		if pso is not None and (pso.records_only or pso.records_highlight):
+			self.recordsplits = {record.id : AP.construct_splits_from_recorddata(self.nodelist, record) for record in self.records}
 
 	def get_complete_splits(self):
 		return [s for s in self.splits if s.is_complete]
@@ -305,19 +317,18 @@ class Activity():
 			# one datapoint per node
 			# LINEPLOT
 			if gso.records_only:
-				## todo: plot only records
-				for record in self.recordlist:
-					continue
+				splits = [self.recordsplits[id] for id in self.recordsplits]
 			else:
-				for split in self.splits:
-					self.xs.append(np.asarray([self._get_data(gso.key_x, split, node) for node in split.nodelist]))
-					self.ys.append(np.asarray([self._get_data(gso.key_y, split, node) for node in split.nodelist]))
-					if gso.records_highlight:
-						## todo: set highlight color for nodes within record segments:
-						## and linewidth(?)
-						self.colors.append(self._get_color_for_split(split, gso, cm))
-					else:
-						self.colors.append(self._get_color_for_split(split, gso, cm))
+				splits = self.splits
+			for split in splits:
+				self.xs.append(np.asarray([self._get_data(gso.key_x, split, node) for node in split.nodelist]))
+				self.ys.append(np.asarray([self._get_data(gso.key_y, split, node) for node in split.nodelist]))
+				if gso.records_highlight:
+					## todo: set highlight color for nodes within record segments:
+					## and linewidth(?)
+					self.colors.append(self._get_color_for_split(split, gso, cm))
+				else:
+					self.colors.append(self._get_color_for_split(split, gso, cm))
 
 	def construct_routepoints(self, mso:MapSpecificationObject, cm:CM.ColorManager):
 		# given MapSpecificationObject and ColorManager, construct x, y and colors for plotting
@@ -477,7 +488,7 @@ class ActivityDataPlotter(ActivityPlotter):
 	def plot_data(self, filename_prefix:str="") -> str:
 		# parse activity data, construct splits:
 		for activity in self.activities:
-			activity.init_splits(self.gso.split_type, self.gso.split_size)
+			activity.init_splits(self.gso.split_type, self.gso.split_size, pso=self.gso)
 
 		# init plot:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
@@ -492,16 +503,21 @@ class ActivityDataPlotter(ActivityPlotter):
 		for i in range(len(self.activities)):
 			if self.plottype == "lineplot":
 				segments = []
-				for j in range(len(self.activities[i].splits)):
+				num_of_splitssegments = None
+				if self.gso.records_only:
+					num_of_splitssegments = len(self.activities[i].recordsplits)
+				else:
+					num_of_splitssegments = len(self.activities[i].splits)
+				for j in range(num_of_splitssegments):
 					points = np.asarray([[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))])
 					segments.append(points)
-				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(num_of_splitssegments)]))
 			elif self.plottype == "scatterplot":
 				self.axes.scatter(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors)
 			if (i>0 and i%10 == 0):
 				self.progress += 1
 
-		result_filename = self._construct_plotname(self.gso, filename_prefix)
+		result_filename = self._construct_plotname(filename_prefix)
 		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_GRAPHS, _pad_inches=0.2, _dpi=PLOT_DPI)
 		return outputpath
 
@@ -578,7 +594,7 @@ class ActivityMapPlotter(ActivityPlotter):
 	def plot_routes(self, filename_prefix:str="") -> str:
 		# parse activity data, construct splits:
 		for activity in self.activities:
-			activity.init_splits(self.mso.split_type, self.mso.split_size)
+			activity.init_splits(self.mso.split_type, self.mso.split_size, pso=self.mso)
 		# download and construct map image:
 		self._construct_map()
 		# init colormanager:
