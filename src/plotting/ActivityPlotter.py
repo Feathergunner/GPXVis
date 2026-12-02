@@ -94,9 +94,9 @@ class GraphSpecificationObject(PlotSpecificationObject):
 		# if false, splits are used for coloring only,
 		#	e.g. for elevation profile, mapped routes, etc.
 
-		if self.activity_aggregates or self.split_aggregates:
-			self.records_highlight = False
-			self.records_only = False
+		#if self.activity_aggregates or self.split_aggregates:
+		#	self.records_highlight = False
+		#	self.records_only = False
 		# if activity_aggregates or split_aggregates is set True, only aggregated split data is plotted,
 		# so highlighting records is not possible
 		# plotting only record data is not supported in this mode.
@@ -309,7 +309,11 @@ class Activity():
 		elif gso.split_aggregates:
 			# one datapoint per split
 			# SCATTERPLOT:
-			for split in self.get_complete_splits():
+			if gso.records_only:
+				splits = [self.recordsplits[id] for id in self.recordsplits]
+			else:
+				splits = self.get_complete_splits()
+			for split in splits:
 				self.xs.append(self._get_data(gso.key_x, split))
 				self.ys.append(self._get_data(gso.key_y, split))
 				self.colors.append(self._get_color_for_split(split, gso, cm))
