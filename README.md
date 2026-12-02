@@ -53,7 +53,8 @@ and ffmpeg (to generate the animations).
 
 ## Known Bugs
 - [ ] Recods parsing not always correct.
-- [ ] Interval of Colorbar in plots not always correct. 
+- [ ] Colorbar in plots not always correct.
+- [ ] Progressbar not meaningful with new ActivityPlotter class
 
 ## Future Features / ToDos
 ### UI & Plots:
@@ -62,8 +63,8 @@ and ffmpeg (to generate the animations).
   - [ ] Labels for maps.
 - [ ] Improve plots:
   - [ ]  Improve design: meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
-  - [ ]  Support more attributes (e.g. aggregated data).
   - [ ]  Support aggregate multiple activities (e.g. monthly, yearly).
+  - [x]  Support more attributes (e.g. aggregated data).
   - [x]  Lineplot/barplot/scatterplot depending on data.
   - [x]  Meaningful colors.
 - [ ] Generate distribution plots (e.g. barplot of activity-lengths quantities in 5km-bins)
@@ -84,9 +85,8 @@ and ffmpeg (to generate the animations).
 
 ### Code & Functionalities:  
 - [ ] Improve and unify datastructures:
-  - [ ] Unify plotting functionalities in a single class.
+  - [x] Unify plotting functionalities in a single class.
   - [ ] Improve database integration and database code structure.
-- [ ] Improve RouteGraphConstructor.
 - [ ] Track personal records on activities:
   - [x] On generic distances (e.g. 5km, 20km, 21.1km, 42.2km).
   - [ ] On custom segments (create segments from gpx-files).
