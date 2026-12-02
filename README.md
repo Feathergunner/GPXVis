@@ -62,11 +62,13 @@ and ffmpeg (to generate the animations).
   - [ ] Make map margin (around plotted route) equal in all directions.
   - [ ] Labels for maps.
 - [ ] Improve plots:
-  - [ ]  Improve design: meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
-  - [ ]  Support aggregate multiple activities (e.g. monthly, yearly).
-  - [x]  Support more attributes (e.g. aggregated data).
-  - [x]  Lineplot/barplot/scatterplot depending on data.
-  - [x]  Meaningful colors.
+  - [ ] Improve design:
+    - [ ] meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
+    - [ ] meaningful titles based on plot type and axes
+  - [ ] Support aggregate multiple activities (e.g. monthly, yearly).
+  - [x] Support more attributes (e.g. aggregated data).
+  - [x] Lineplot/barplot/scatterplot depending on data.
+  - [x] Meaningful colors.
 - [ ] Generate distribution plots (e.g. barplot of activity-lengths quantities in 5km-bins)
 - [ ] Generate sharepic-style reviews of activities.
 - [ ] Progress bar for uploading activities.
