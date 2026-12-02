@@ -1,0 +1,740 @@
+#!usr/bin/python
+# -*- coding: utf-8 -*-import string
+
+import io
+import os
+import subprocess
+from datetime import datetime
+import numpy as np
+import matplotlib as mpl
+from matplotlib import pyplot as plt
+from matplotlib.collections import LineCollection
+from PIL import Image, ImageDraw
+
+from src.SubTask import SubTask
+from src import ActivityPath as AP
+from src import DatabaseHandler as DBH
+from src import OSMMapDownloader as osmmd
+
+from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value
+
+from src.plotting import ColorManager as CM
+from src.plotting import AxisSpecs as AS
+from src.plotting.org_plotting import LINECOLORS, DATA_KEYS_CATEGORICAL, PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, COLOR_KEYS_CONTINUOUS, COLOR_KEYS_CATEGORICAL, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
+
+
+def fig2img(fig):
+	"""
+	Convert a Matplotlib figure to a PIL Image and return it
+	"""
+	buf = io.BytesIO()
+	fig.savefig(buf)
+	buf.seek(0)
+	img = Image.open(buf)
+	return img
+
+
+class PlotSpecificationObject():
+	'''
+	Base clsas for PlotSpecificationObject and MapSpecificationObject
+	'''
+	def __init__(self,
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			split_type:str="length",
+			split_size:int=1000,
+			records_highlight:bool=False,
+			records_only:bool=False,
+			name_base:str=""):
+		# attribute that defines the color of the plot:
+		self.key_color = key_color
+
+		# dimension that is used to define splits:
+		self.split_type = split_type
+		# has to be one of Split.VALID_SPLIT_DIMENSIONS
+		# split size in specified dimension:
+		self.split_size = split_size
+
+		# how do visualize records:
+		self.records_highlight = records_highlight
+		# if records_highlight == True, record segments are highlighted in the plot
+		self.records_only = records_only
+		# if records_only == True, only record segments are plotted
+
+		self.name_base = name_base
+
+	def __str__(self):
+		return "PlotSpecificationObject: c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
+
+
+class GraphSpecificationObject(PlotSpecificationObject):
+	def __init__(self,
+			key_x:AS.AxisSpecs,
+			key_y:AS.AxisSpecs,
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			split_type:str="length",
+			split_size:int=1000,
+			activity_aggregates:bool=False,
+			split_aggregates:bool=False,
+			records_highlight:bool=False,
+			records_only:bool=False,
+			name_base:str="graph"):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
+		self.key_x = key_x
+		self.key_y = key_y
+		
+		activity_datasources = [AS.AxisDataSource.ACTIVITY, AS.AxisDataSource.ACTIVITY_DTO]
+		self.activity_aggregates = (key_x.datasource in activity_datasources and key_y.datasource in activity_datasources)
+		# if true, plot will contain only one datapoint for each activity
+		# if false, the parameter split_aggregates defines the plot type
+
+		if not self.activity_aggregates:
+			self.split_aggregates = (key_x.datasource == AS.AxisDataSource.SPLIT or key_y.datasource == AS.AxisDataSource.SPLIT)
+		# if true, plot will contain only one datapoint for each split
+		#	e.g. for all kinds of plots of aggregated data
+		# if false, splits are used for coloring only,
+		#	e.g. for elevation profile, mapped routes, etc.
+
+		#if self.activity_aggregates or self.split_aggregates:
+		#	self.records_highlight = False
+		#	self.records_only = False
+		# if activity_aggregates or split_aggregates is set True, only aggregated split data is plotted,
+		# so highlighting records is not possible
+		# plotting only record data is not supported in this mode.
+
+		## todo: verify that key_x and key_y correspond to the plot type as specified by activity_aggregates and split_aggregates
+		## alterntively, set activity_aggregates and split_aggregates based on key_x and key_y?
+		
+	def __str__(self):
+		return "GraphSpecificationObject: x:"+str(self.key_x.label)+"("+str(self.key_x.datasource)+"), y:"+str(self.key_y.label)+"("+str(self.key_y.datasource)+"), c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
+
+
+class MapSpecificationObject(PlotSpecificationObject):
+	def __init__(self,
+			detaillevel:int,
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			split_type:str="length",
+			split_size:int=1000,
+			records_highlight:bool=False,
+			records_only:bool=False,
+			name_base:str="map"):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
+		# map parameters:
+		self.detaillevel = detaillevel
+		self.add_border = True
+
+		# map image size in pixel:
+		self.dim_x = None#dim_x
+		self.dim_y = None#dim_y
+
+		# gps and maptile stats:
+		# gps range of activity nodes:
+		self.latitude_min = None
+		self.latitude_max = None
+		self.longitude_min = None
+		self.longitude_max = None
+
+		# map tile indices:
+		self.tile_x_min = None
+		self.tile_x_max = None
+		self.tile_y_min = None
+		self.tile_y_max = None
+		self.tile_x_range = None
+		self.tile_y_range = None
+
+		# gps coordinates of tiles:
+		self.latitude_mintile = None
+		self.latitude_maxtile = None
+		self.longitude_mintile = None
+		self.longitude_maxtile = None
+		self.tile_latitude_range = None
+		self.tile_longitude_range = None
+
+	def setup_map(self, latitude_min, latitude_max, longitude_min, longitude_max):
+		self.latitude_min = latitude_min
+		self.latitude_max = latitude_max
+		self.longitude_min = longitude_min
+		self.longitude_max = longitude_max
+
+		# get min/max tile coordinates:
+		self.tile_x_min, self.tile_y_min = osmmd.latlong_to_merccoords(self.latitude_min, self.longitude_min, self.detaillevel)
+		self.tile_x_max, self.tile_y_max = osmmd.latlong_to_merccoords(self.latitude_max, self.longitude_max, self.detaillevel)
+		self.tile_x_max += 1
+		self.tile_y_min += 1
+		if self.add_border:
+			self.tile_x_min -= 1
+			self.tile_x_max += 1
+			self.tile_y_min += 1
+			self.tile_y_max -= 1
+	
+		# compute tile ranges:
+		(self.latitude_mintile, self.longitude_mintile) = osmmd.tile_xy_to_latlon(self.tile_x_min, self.tile_y_min, self.detaillevel)
+		(self.latitude_maxtile, self.longitude_maxtile) = osmmd.tile_xy_to_latlon(self.tile_x_max, self.tile_y_max, self.detaillevel)
+		self.tile_latitude_range = self.latitude_maxtile - self.latitude_mintile
+		self.tile_longitude_range = self.longitude_maxtile - self.longitude_mintile
+		self.tile_x_range = self.tile_x_max - self.tile_x_min
+		self.tile_y_range = self.tile_y_max - self.tile_y_min
+
+class Activity():
+	'''
+	This class contains all relevant data about a single activity:
+	- the metadata and aggregated statistics, as far as they are stored in the database
+	- the list of nodes as parsed from the gpx-file
+	- the list of records
+
+	Contains functionalities to construct a plot
+	'''
+	def __init__(self, activity_dto:DBH.ActivityDTO, nodelist:list, recordlist:list=[]):
+		self.activity_dto = activity_dto
+		# list of AP.NodeList:
+		self.nodelist = nodelist
+		# list of DBH.RecordDataDTO:
+		self.records = recordlist
+
+		# aggregated ativity data:
+		self.full_activity = None
+		# activity splits:
+		self.splits = []
+		# record splits:
+		self.recordsplits = {}
+
+		# gps range:
+		self.latitude_min  = None
+		self.latitude_max  = None
+		self.longitude_min = None
+		self.longitude_max = None
+
+		# plot points:
+		self.xs = []
+		self.ys = []
+		self.colors = []
+
+	def init_gps_range(self, pso:PlotSpecificationObject=None):
+		'''
+		check all relevant nodes to determine range of gps coordinates:
+		'''
+		nodelist = []
+		if pso is not None and pso.records_only:
+			for record_id in self.recordsplits:
+				nodelists.append(self.recordsplits[record_id].nodelist)
+		else:
+			nodelists.append(self.nodelist)
+		for nodelist in nodelists:
+			for node in nodelist:
+				if node.is_valid():
+					if self.latitude_min is None or node.latitude<self.latitude_min:
+						self.latitude_min = node.latitude
+					if self.latitude_max is None or node.latitude>self.latitude_max:
+						self.latitude_max = node.latitude
+					if self.longitude_min is None or node.longitude<self.longitude_min:
+						self.longitude_min = node.longitude
+					if self.longitude_max is None or node.longitude>self.longitude_max:
+						self.longitude_max = node.longitude
+
+	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:PlotSpecificationObject=None):
+		# construct splits:
+		self.full_activity = AP.Split(self.nodelist)
+		if pso is None or not pso.records_only:
+			self.splits = AP.construct_splits(self.nodelist, split_type, split_size, start_offset)
+		if pso is not None and (pso.records_only or pso.records_highlight):
+			self.recordsplits = {record.id : AP.construct_splits_from_recorddata(self.nodelist, record) for record in self.records}
+
+	def get_complete_splits(self):
+		return [s for s in self.splits if s.is_complete]
+
+	def _get_color_for_split(self, split:AP.Split, pso:PlotSpecificationObject, cm:CM.ColorManager):
+		#if gso.key_color.datasource == AS.AxisDataSource.PATHNODE:
+		#	return cm.get_color_by_node(split)
+		if pso.key_color.datasource == AS.AxisDataSource.SPLIT:
+			return cm.get_color_by_split(split)
+		elif pso.key_color.datasource in [AS.AxisDataSource.ACTIVITY, AS.AxisDataSource.ACTIVITY_DTO]:
+			return cm.get_color_by_activity(self)
+		else:
+			return None
+
+	def _get_data(self, key, split:AP.Split=None, node:AP.PathNode=None):
+		'''
+		get single datapoint based on key
+		'''
+		data = None
+		if key.datasource == AS.AxisDataSource.PATHNODE:
+			if node is not None:
+				data = getattr(node, key.key)
+		elif key.datasource == AS.AxisDataSource.SPLIT:
+			if split is not None:
+				data = getattr(split, key.key)
+		elif key.datasource == AS.AxisDataSource.ACTIVITY:
+			data = getattr(self.full_activity, key.key)
+		elif key.datasource == AS.AxisDataSource.ACTIVITY_DTO:
+			data = getattr(self.activity_dto, key.key)
+		else:
+			raise Exception("Unknown datasource")
+			return None
+		if key in AS.TIME_AXES:
+			return get_sanitized_value(data)
+		else:
+			return data
+
+	def _get_pathnode_point_on_map(self, node:AP.PathNode, mso:MapSpecificationObject) -> tuple:
+		'''	
+		constructs (x,y)-coords from a node's gps-datapoint, ready for lineplot
+		'''
+		x = None
+		y = None
+		if not node.is_valid():
+			return (x,y)
+
+		# compute pixel offsets:
+		# compute distance in full tiles from (0,0) on image:
+		relx = (node.longitude-mso.longitude_mintile)/mso.tile_longitude_range
+		rely = ((node.latitude-mso.latitude_mintile)/mso.tile_latitude_range)-1
+		# compute absolute pixel distances, consider 1-tile-border:
+		x = relx*(osmmd.MAP_DIM_TILE*mso.tile_x_range)
+		y = rely*(osmmd.MAP_DIM_TILE*mso.tile_y_range)
+		return (x, y)
+
+	def construct_plotpoints(self, gso:GraphSpecificationObject, cm:CM.ColorManager):
+		# given GraphSpecificationObject and ColorManager, construct x, y and colors for plotting
+		# reset data to be sure:
+		self.xs = []
+		self.ys = []
+		self.colors = []
+
+		if gso.activity_aggregates:
+			# one datapoint per activity
+			# SCATTERPLOT:
+			self.xs.append(self._get_data(gso.key_x))
+			self.ys.append(self._get_data(gso.key_y))
+			self.colors.append(cm.get_color_by_activity(self))
+
+		elif gso.split_aggregates:
+			# one datapoint per split
+			# SCATTERPLOT:
+			if gso.records_only:
+				splits = [self.recordsplits[id] for id in self.recordsplits]
+			else:
+				splits = self.get_complete_splits()
+			for split in splits:
+				self.xs.append(self._get_data(gso.key_x, split))
+				self.ys.append(self._get_data(gso.key_y, split))
+				self.colors.append(self._get_color_for_split(split, gso, cm))
+		else:
+			# one datapoint per node
+			# LINEPLOT
+			if gso.records_only:
+				splits = [self.recordsplits[id] for id in self.recordsplits]
+			else:
+				splits = self.splits
+			for split in splits:
+				self.xs.append(np.asarray([self._get_data(gso.key_x, split, node) for node in split.nodelist]))
+				self.ys.append(np.asarray([self._get_data(gso.key_y, split, node) for node in split.nodelist]))
+				if gso.records_highlight:
+					## todo: set highlight color for nodes within record segments:
+					## and linewidth(?)
+					self.colors.append(self._get_color_for_split(split, gso, cm))
+				else:
+					self.colors.append(self._get_color_for_split(split, gso, cm))
+
+	def construct_routepoints(self, mso:MapSpecificationObject, cm:CM.ColorManager):
+		# given MapSpecificationObject and ColorManager, construct x, y and colors for plotting
+		# reset data to be sure:
+		self.xs = []
+		self.ys = []
+		self.colors = []
+
+		if mso.records_only:
+			## todo: plot only records
+			for record in self.recordlist:
+				continue
+		else:
+			for split in self.splits:
+				points = [self._get_pathnode_point_on_map(node, mso) for node in split.nodelist]
+				self.xs.append(np.asarray([p[0] for p in points]))
+				self.ys.append(np.asarray([p[1] for p in points]))
+				if mso.records_highlight:
+					## todo: set highlight color for nodes within record segments:
+					## and linewidth(?)
+					self.colors.append(self._get_color_for_split(split, mso, cm))
+				else:
+					self.colors.append(self._get_color_for_split(split, mso, cm))
+
+
+class ActivityPlotter(SubTask):
+	def __init__(self, activities:list):
+		self.activities = activities
+
+		self.cm = None
+		self.figure = None
+		self.axes = None
+		self.plottype = None
+		self.min_x = None
+		self.max_x = None
+		self.min_y = None
+		self.max_y = None
+		super().__init__("ActivityPlotter", 3+len(self.activities)//10)
+
+	def _construct_plotname(self, so, prefix:str) -> str:
+		plotname = so.name_base
+		if len(prefix) > 0:
+			plotname = prefix+"_"+plotname
+		return plotname
+
+	def _setup_colorbar(self, pso:PlotSpecificationObject):
+		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
+		cmap = mpl.colormaps[self.cm.colormap_name]
+		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
+		cbar = plt.colorbar(sm, ax=self.axes, orientation='horizontal', pad=0.1, aspect=30)
+		color_ticks, color_tick_labels = self.cm.get_color_legend_data()
+		colorbar_label = pso.key_color.label
+		if len(pso.key_color.unit) > 0:
+			colorbar_label += " ("+pso.key_color.unit+")"
+		cbar.set_label(colorbar_label)
+		cbar.set_ticks(color_ticks)
+		cbar.set_ticklabels(color_tick_labels)
+
+	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int) -> str:
+		# save plot:
+		outputfolder = os.path.join("output", subfolder_name)
+		ensure_dir_exists(outputfolder)
+		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
+		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=_pad_inches, dpi=_dpi)
+		plt.close('all')
+		self.finish_progress()
+		return outputpath
+
+
+class ActivityDataPlotter(ActivityPlotter):
+	def __init__(self, activities:list, gso:GraphSpecificationObject):
+		self.activities = activities
+		self.gso = gso
+		super().__init__(activities)
+
+	def _construct_plotname(self, prefix:str) -> str:
+		plotname = super()._construct_plotname(self.gso, prefix)
+		plotname += "_"+self.gso.key_x.label+"_"+self.gso.key_y.label
+		return plotname
+
+	def _setup_plottype(self):
+		if not (self.gso.key_x.datasource == AS.AxisDataSource.PATHNODE and self.gso.key_y.datasource == AS.AxisDataSource.PATHNODE):
+			self.plottype = "scatterplot"
+		else:
+			self.plottype = "lineplot"
+
+	def _construct_plotdata(self):
+		for activity in self.activities:
+			activity.construct_plotpoints(self.gso, self.cm)
+
+		if self.plottype == "scatterplot":
+			self.min_x = min([min(activity.xs) for activity in self.activities])
+			self.max_x = max([max(activity.xs) for activity in self.activities])
+			self.min_y = min([min(activity.ys) for activity in self.activities])
+			self.max_y = max([max(activity.ys) for activity in self.activities])
+		else:
+			self.min_x = min([min([min(split) for split in activity.xs]) for activity in self.activities])
+			self.max_x = max([max([max(split) for split in activity.xs]) for activity in self.activities])
+			self.min_y = min([min([min(split) for split in activity.ys]) for activity in self.activities])
+			self.max_y = max([max([max(split) for split in activity.ys]) for activity in self.activities])
+
+	def _setup_plot_axes(self):
+		num_ticks = 10
+		# x-axis:
+		if self.gso.key_x.range_min is not None:
+			axis_min_x = max(self.min_x, self.gso.key_x.range_min)
+		else:
+			axis_min_x = self.min_x
+		if self.gso.key_x.range_max is not None:
+			axis_max_x = min(self.max_x, self.gso.key_x.range_max)
+		else:
+			axis_max_x = self.max_x
+		axis_diff_x = axis_max_x-axis_min_x
+		
+		if get_sanitized_value(axis_diff_x) > 0:
+			xtickrange = [axis_min_x+i*(axis_diff_x/num_ticks) for i in range(num_ticks+1)]
+		else:
+			xtickrange = [axis_min_x]
+		xticklabels = [self.gso.key_x.format(x) for x in xtickrange]
+		
+		# y-axis:
+		if self.gso.key_y.range_min is not None:
+			axis_min_y = max(self.min_y, self.gso.key_y.range_min)
+		else:
+			axis_min_y = self.min_y
+		if self.gso.key_y.range_max is not None:
+			axis_max_y = min(self.max_y, self.gso.key_y.range_max)
+		else:
+			axis_max_y = self.max_y
+		axis_diff_y = axis_max_y - axis_min_y
+
+		if get_sanitized_value(axis_diff_y) > 0:
+			ytickrange = [axis_min_y+i*(axis_diff_y/num_ticks) for i in range(num_ticks+1)]
+		else:
+			ytickrange = [axis_min_y]
+		yticklabels = [self.gso.key_y.format(y) for y in ytickrange]
+
+		if self.gso.key_x in AS.TIME_AXES:
+			axis_max_x = get_sanitized_value(axis_max_x)
+			axis_min_x = get_sanitized_value(axis_min_x)
+			axis_diff_x = get_sanitized_value(axis_diff_x)
+			xtickrange = [get_sanitized_value(x) for x in xtickrange]
+
+		if self.gso.key_y in AS.TIME_AXES:
+			axis_max_y = get_sanitized_value(axis_max_y)
+			axis_min_y = get_sanitized_value(axis_min_y)
+			axis_diff_y = get_sanitized_value(axis_diff_y)
+			ytickrange = [get_sanitized_value(y) for y in ytickrange]
+
+		self.axes.set_xlim(axis_min_x-(axis_diff_x/20), axis_max_x+(axis_diff_x/20))
+		self.axes.set_ylim(axis_min_y-(axis_diff_y/20), axis_max_y+(axis_diff_y/20))
+		self.axes.set_xticks(xtickrange, xticklabels, rotation=20)
+		self.axes.set_yticks(ytickrange, yticklabels)
+		self.axes.set_xlabel(self.gso.key_x.get_label_with_unit())
+		self.axes.set_ylabel(self.gso.key_y.get_label_with_unit())
+
+	def plot_data(self, filename_prefix:str="") -> str:
+		# parse activity data, construct splits:
+		for activity in self.activities:
+			activity.init_splits(self.gso.split_type, self.gso.split_size, pso=self.gso)
+
+		# init plot:
+		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
+		self.cm = CM.ColorManager(self, self.gso)
+		if not self.gso.key_color.key in DATA_KEYS_CATEGORICAL+COLOR_KEYS_CATEGORICAL:
+			self._setup_colorbar(self.gso)
+		self._setup_plottype()
+		self._construct_plotdata()
+		self._setup_plot_axes()
+
+		# plot data:
+		for i in range(len(self.activities)):
+			if self.plottype == "lineplot":
+				segments = []
+				num_of_splitssegments = None
+				if self.gso.records_only:
+					num_of_splitssegments = len(self.activities[i].recordsplits)
+				else:
+					num_of_splitssegments = len(self.activities[i].splits)
+				for j in range(num_of_splitssegments):
+					points = np.asarray([[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))])
+					segments.append(points)
+				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(num_of_splitssegments)]))
+			elif self.plottype == "scatterplot":
+				self.axes.scatter(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors)
+			if (i>0 and i%10 == 0):
+				self.progress += 1
+
+		result_filename = self._construct_plotname(filename_prefix)
+		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_GRAPHS, _pad_inches=0.2, _dpi=PLOT_DPI)
+		return outputpath
+
+class ActivityMapPlotter(ActivityPlotter):
+	def __init__(self, activities:list, mso:MapSpecificationObject):
+		self.activities = activities
+		self.mso = mso
+		super().__init__(activities)
+
+	def _construct_gps_stats(self) -> None:
+		'''
+		Computes all stats required for plotting the gpx data onto a map.
+		'''
+		latitude_min = None
+		latitude_max = None
+		longitude_min = None
+		longitude_max = None
+		# get min/max lon/lat from all nodes:
+		for activity in self.activities:
+			activity.init_gps_range()
+			if latitude_min is None or latitude_min > activity.latitude_min:
+				latitude_min = activity.latitude_min
+			if latitude_max is None or latitude_max < activity.latitude_max:
+				latitude_max = activity.latitude_max
+			if longitude_min is None or longitude_min > activity.longitude_min:
+				longitude_min = activity.longitude_min
+			if longitude_max is None or longitude_max < activity.longitude_max:
+				longitude_max = activity.longitude_max
+
+		self.mso.setup_map(latitude_min, latitude_max, longitude_min, longitude_max)
+
+	def _construct_map(self) -> None:
+		'''
+		Construct a map that covers the required GPS frame, download map tiles if neccessary.
+		'''
+		# prepare stats:
+		self._construct_gps_stats()
+		# get map:
+		mapdownloader = osmmd.OSMMapDownloader(self.mso.latitude_min, self.mso.latitude_max, self.mso.longitude_min, self.mso.longitude_max, zoom=self.mso.detaillevel, add_border=self.mso.add_border)
+		self.add_task_child(mapdownloader)
+
+		try:
+			mapdownloader.get_map()
+			mapimage = Image.open(mapdownloader.filepath)
+		
+			# set up figure:
+			im_x, im_y = mapimage.size
+			width_inches = im_x / MAP_DPI
+			height_inches = im_y / MAP_DPI
+
+			# init plot:
+			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=MAP_DPI)
+			self.axes.set_zorder(1)
+			self.axes.set_position([0, 0, 1, 1])
+			self.axes.set_axis_off()
+
+			# update mso:
+			self.mso.dim_x = im_x
+			self.mso.dim_y = im_y
+		
+			# plot map:
+			plt.imshow(mapimage)
+		except FileNotFoundError:
+			print ("no map image. plot route graph without map.")
+
+	def _construct_routepoints(self):
+		'''
+		Given a fully configured MapSpecificationObject and a ColorManager,
+		construct for every activity the x,y-coordinates of the route in the image dimension.
+		'''
+		for activity in self.activities:
+			activity.construct_routepoints(self.mso, self.cm)
+
+	def plot_routes(self, filename_prefix:str="") -> str:
+		# parse activity data, construct splits:
+		for activity in self.activities:
+			activity.init_splits(self.mso.split_type, self.mso.split_size, pso=self.mso)
+		# download and construct map image:
+		self._construct_map()
+		# init colormanager:
+		self.cm = CM.ColorManager(self, self.mso)
+		# construct plot coordinates:
+		self._construct_routepoints()
+
+		if self.mso.key_color in COLOR_KEYS_CONTINUOUS:
+			self._setup_colorbar()
+
+		# plot routes on map
+		for i in range(len(self.activities)):
+			segments = []
+			for j in range(len(self.activities[i].splits)):
+				if j>0:
+					points = [[self.activities[i].xs[j-1][-1], self.activities[i].ys[j-1][-1]]]
+				else:
+					points = []
+				points += [[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))]
+				segments.append(np.asarray(points))
+			self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+			if (i>0 and i%10 == 0):
+				self.progress += 1
+
+		plt.tight_layout()
+		plt.axis('off')
+
+		result_filename = self._construct_plotname(self.mso, filename_prefix)
+		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_MAPS, _pad_inches=0.0, _dpi=MAP_DPI)
+		return outputpath
+
+	def animate_routes(self,
+			filename_prefix:str="",
+			fps:int=10,
+			synchronize_start:str="no",
+			zoom_in:bool=True,
+			img_dim:int=512) -> None:
+
+		# parse activity data, construct synchronized splits:
+		startindices = [0]*len(self.activities)
+		#if synchronize_start == "starttime":
+		#	startindices = self._find_common_startindex_by_timestamp()
+		#elif synchronize_start == "distance":
+		#	startindices = self._find_common_startindex_by_distance()	
+		for i in range(len(self.activities)):
+			self.activities[i].init_splits(self.mso.split_type, self.mso.split_size, startindices[i])
+
+		# download and construct map image:
+		self._construct_map()
+		# init colormanager:
+		self.cm = CM.ColorManager(self, self.mso)
+		# construct plot coordinates:
+		self._construct_routepoints()
+
+		# init filename, required as target for ffmpeg output stream: 
+		outputfolder = os.path.join("output", SUBFOLDER_ANIMATIONS)
+		ensure_dir_exists(outputfolder)
+		result_filename = self._construct_plotname(self.mso, filename_prefix)
+		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename, "mp4")+".mp4")
+
+		if zoom_in:
+			# reset figure size
+			self.figure.set_size_inches(img_dim/self.figure.dpi, img_dim/self.figure.dpi)
+			self.mso.dim_x = img_dim
+			self.mso.dim_y = img_dim
+
+		# ffmpeg command with settings:
+		cmd = [
+			"ffmpeg",
+			"-y",
+			"-f", "rawvideo",
+			"-vcodec", "rawvideo",
+			"-pix_fmt", "rgba",
+			"-s", f"{self.mso.dim_x}x{self.mso.dim_y}",
+			"-r", str(fps),
+			"-i", "-",
+			"-an",
+			"-c:v", "libx264",
+			"-pix_fmt", "yuv420p",
+			outputpath
+		]
+
+		# init plot:
+		self.axes.set_axis_off()
+		figure_size_inches = self.figure.get_size_inches()
+		markerpoints = []
+		for i in range(len(self.activities)):
+			point, = self.axes.plot([], [], c=self.cm.get_color_by_activity(self.activities[i]), marker='o', markersize=400/MAP_DPI, zorder=20+i)
+			markerpoints.append(point)
+
+		current_split_id = 0
+		reached_final_split = False
+		with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+			while not reached_final_split:
+				# update process progress:
+				#self.progress += 1
+				segments = []
+				reached_final_split = True
+				for i in range(len(self.activities)):
+					remaining_splits = False
+					activity = self.activities[i]
+					if current_split_id < len(activity.splits):
+						remaining_splits = True
+						# get line segment for split:
+						if current_split_id > 0:
+							linepoints = [[self.activities[i].xs[current_split_id-1][-1], self.activities[i].ys[current_split_id-1][-1]]]
+						else:
+							linepoints = []
+						linepoints += [[self.activities[i].xs[current_split_id][k], self.activities[i].ys[current_split_id][k]] for k in range(len(self.activities[i].xs[current_split_id]))]
+						segments.append(np.asarray(linepoints))
+
+						endpoint_x = linepoints[-1][0]
+						endpoint_y = linepoints[-1][1]
+						markerpoints[i].set_data([[endpoint_x], [endpoint_y]])
+					if zoom_in and i == 0:
+						# zoom in to map section around current position:
+						x_min = int(endpoint_x - img_dim/2)
+						x_max = int(endpoint_x + img_dim/2)
+						y_min = int(endpoint_y + img_dim/2)
+						y_max = int(endpoint_y - img_dim/2)
+						self.axes.set_xlim(x_min, x_max)
+						self.axes.set_ylim(y_min, y_max)
+				
+				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+				reached_final_split = reached_final_split and not remaining_splits
+
+				# convert pyplot plot to PIL image:
+				frame = fig2img(plt.gcf())
+				draw = ImageDraw.Draw(frame)
+				# Send the frame directly to FFmpeg
+				proc.stdin.write(frame.tobytes())
+
+				current_split_id += 1
+
+		proc.stdin.close()
+		return_code = proc.wait()
+		if return_code != 0:
+			raise RuntimeError(f"FFmpeg exited with code {return_code}")
+		self.finish_progress()

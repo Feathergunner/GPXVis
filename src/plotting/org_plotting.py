@@ -28,6 +28,17 @@ DATA_KEYS_CATEGORICAL = [
 	"total elevation",
 ]
 
+DATA_KEYS_CONTINUOUS = [
+	"distance",
+	"time",
+	"elevation",
+	"elevation relative",
+	"elevation gain",
+	"speed",
+	"pace",
+	"slope"
+]
+
 # for html form creation:
 AXIS_DIM_CONT = [
 	{"value" : "distance", "label": "Distance"},
@@ -56,3 +67,13 @@ AXIS_DOM_COLOR = [
 	{"value" : "activitytype", "label" : "Activity Type"},
 	{"value" : "date", "label" : "Date"}
 ]
+
+# graph parameters:
+PLOT_WIDTH = 16
+PLOT_HEIGHT = 9
+PLOT_DPI = 100
+MAP_DPI = 100
+
+SUBFOLDER_GRAPHS = "graphs"
+SUBFOLDER_MAPS = "maps"
+SUBFOLDER_ANIMATIONS = "animations"

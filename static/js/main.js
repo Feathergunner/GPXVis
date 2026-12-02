@@ -56,6 +56,7 @@ async function uploadFiles(){
 			body: formData
 		}
 	);
+	monitorProgress();
 }
 
 async function getActivities(considergps=false, addcheckbox=false, defaultchecked=false) {
@@ -64,11 +65,14 @@ async function getActivities(considergps=false, addcheckbox=false, defaultchecke
 
 	Gets a rendered html-table containing the activity-metadata from the server.
 	*/
-
 	if (considergps){
 		range = document.getElementById("activity_range_selection").value;
+		latitude = document.getElementById("inputLatitude").value;
+		input_lon = document.getElementById("inputLongitude").value;
 	} else{
 		range = 0;
+		latitude = 0;
+		longitude = 0;
 	}
 
 	const response = await fetch("/api/get_activities_table", {
@@ -151,7 +155,7 @@ async function renameActivities() {
 
 async function runMapPlotter() {
 	/*
-	Initiates the RouteGraphPlotter
+	Initiates plotting map of activities
 	*/
 
 	const response = await fetch("/api/runMapPlotter", {
@@ -161,8 +165,6 @@ async function runMapPlotter() {
 		},
 		body: JSON.stringify({
 			activity_ids: getFromSelection("cb_activity_id"),
-			lat: latitude,
-			lon: longitude,
 			mapzoom: mapzoom,
 			filename: document.getElementById("input_filename").value
 		})
@@ -172,7 +174,7 @@ async function runMapPlotter() {
 
 async function runTourPlotter() {
 	/*
-	Initiates the TourGraphPlotter
+	Initiates creating tour animation
 	*/
 	const response = await fetch("/api/runTourAnimation", {
 		method: "POST",
@@ -194,7 +196,7 @@ async function runTourPlotter() {
 
 async function runDataPlotter() {
 	/*
-	Initiates the RouteProfilePlotter
+	Initiates plotting graph of activity data
 	*/
 	const response = await fetch("/api/runDataPlotter", {
 		method: "POST",

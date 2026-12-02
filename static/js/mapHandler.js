@@ -51,7 +51,7 @@ async function initializeMap(){
 		const lng = event.latlng.lng;
 		latitude = lat;
 		longitude = lng;
-		current_marker = setMarkerOnMap(lat, lng);
+		current_marker = setMarkerOnMap(lat, lng, true);
 	});
 	map.on("zoom", function(event) {
 		const zoom = map.getZoom();
@@ -71,7 +71,7 @@ function setMarkerOnMap(lat, lng, updateInput=false){
 	//document.getElementById("coords").innerText = "Starting position: " + `Lat: ${lat.toFixed(5)}, ` + `Lng: ${lng.toFixed(5)}`;
 	if (updateInput){
 		document.getElementById("inputLatitude").value = lat;
-		document.getElementById("inputLongitude").value = lon;
+		document.getElementById("inputLongitude").value = lng;
 	}
 	return current_marker
 }
