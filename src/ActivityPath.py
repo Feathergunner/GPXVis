@@ -15,16 +15,22 @@ class PathNode():
 	Class to represent nodes data with activity metadata
 	'''
 	n = 0
-	def __init__(self, gpxpoint, predecessor=None):
+	def __init__(self, gpxpoint=None, predecessor=None):
 		'''
 		Constructs a graph node from a gpx point (as parsed by gpxpy)
 		'''
 		self.id = PathNode.n
 		PathNode.n += 1
-		self.latitude = gpxpoint.latitude
-		self.longitude = gpxpoint.longitude
-		self.elevation = gpxpoint.elevation
-		
+		self.latitude = None
+		self.longitude = None
+		self.elevation = None
+		if gpxpoint is not None:
+			self.latitude = gpxpoint.latitude
+			self.longitude = gpxpoint.longitude
+			self.elevation = gpxpoint.elevation
+		self._init_data(predecessor)
+
+	def _init_data(self, predecessor=None):
 		if predecessor is not None:
 			# compute stats relative to previous node:
 			self.length = get_latlon_vector_length(self.latitude-predecessor.latitude, self.longitude-predecessor.longitude)
@@ -36,6 +42,17 @@ class PathNode():
 			# no previous node, init data:
 			self.length = 0
 			self.elevation_delta = 0
+
+	def copy(self, predecessor=None):
+		'''
+		Copies this node, but with a new predecessor
+		'''
+		copy_ = PathNode()
+		copy_.latitude = self.latitude
+		copy_.longitude = self.longitude
+		copy_.elevation = self.elevation
+		copy_._init_data(predecessor)
+		return copy_
 
 	def __str__(self):
 		return "Node at position:("+str(self.latitude)+","+str(self.longitude)+"), elevation: "+str(self.elevation)
@@ -51,21 +68,26 @@ class PathNode():
 
 
 class ActivityNode(PathNode):
-	def __init__(self, gpxpoint, predecessor=None):
+	def __init__(self, gpxpoint=None, predecessor=None):
 		super().__init__(gpxpoint, predecessor)
-		# get timestamp:
-		self.timestamp = gpxpoint.time.replace(tzinfo=None)
-
-		# get data from extension:
+		self.timestamp = None
 		self.heartrate = None
 		self.cadence = None
-		for extension in gpxpoint.extensions:
-			tag = extension.tag.split('}')[-1]
-			if tag in GPX_KEYS_HEARTRATE:
-				self.heartrate = int(extension.text)
-			elif tag in GPX_KEYS_CADENCE:
-				self.cadence = int(extension.text)
+		if gpxpoint is not None:
+			# get timestamp:
+			self.timestamp = gpxpoint.time.replace(tzinfo=None)
+			# get data from extension:
+			self.heartrate = None
+			self.cadence = None
+			for extension in gpxpoint.extensions:
+				tag = extension.tag.split('}')[-1]
+				if tag in GPX_KEYS_HEARTRATE:
+					self.heartrate = int(extension.text)
+				elif tag in GPX_KEYS_CADENCE:
+					self.cadence = int(extension.text)
+		self._init_activity_data(predecessor)
 
+	def _init_activity_data(self, predecessor=None):
 		if predecessor is not None:
 			# compute stats relative to previous node:
 			self.distance_since_start = predecessor.distance_since_start + predecessor.length
@@ -76,26 +98,41 @@ class ActivityNode(PathNode):
 			self.elevation_gain_since_start = predecessor.elevation_gain_since_start + max(0, self.elevation_delta)
 
 			if self.length > 0:
-				self.pace = (self.time_delta/self.length)*(1000/60)#(self.time_delta.total_seconds()/self.length)*(1000/60)
+				self.pace = (self.time_delta/self.length)*(1000/60)
 				self.slope = (self.elevation_delta/self.length*100)
 			else:
 				self.pace = predecessor.pace
 				self.slope = predecessor.slope
-			if self.time_delta > 0:#datetime.timedelta(0):
-				self.speed = (self.length/1000)/(self.time_delta/3600)#(self.length/1000)/(self.time_delta.total_seconds()/3600)
+			if self.time_delta > 0:
+				self.speed = (self.length/1000)/(self.time_delta/3600)
 			else:
 				self.speed = predecessor.speed
 		else:
 			# no previous node, init data:
 			self.distance_since_start = 0
-			self.time_since_start = 0#datetime.timedelta(0)
-			self.time_delta = 0#datetime.timedelta(0)
+			self.time_since_start = 0
+			self.time_delta = 0
 			self.elevation_at_start = self.elevation
 			self.elevation_relative = 0
 			self.elevation_gain_since_start = 0
 			self.pace = 0
 			self.slope = 0
 			self.speed = 0
+
+	def copy(self, predecessor=None):
+		'''
+		Copies this node, but with a new predecessor
+		'''
+		copy_ = ActivityNode()
+		copy_.latitude = self.latitude
+		copy_.longitude = self.longitude
+		copy_.elevation = self.elevation
+		copy_._init_data(predecessor)
+		copy_.timestamp = self.timestamp
+		copy_.heartrate = self.heartrate
+		copy_.cadence = self.cadence
+		copy_._init_activity_data(predecessor)
+		return copy_
 
 	def __str__(self):
 		_str = super().__str__()
@@ -105,7 +142,7 @@ class ActivityNode(PathNode):
 
 class Split():
 	VALID_SPLIT_DIMENSIONS = ["length", "time_delta", "elevation_gain"]
-	def __init__(self, nodelist:list, is_complete:bool=True, name:str=""):
+	def __init__(self, nodelist:list, is_complete:bool=True, name:str="", re_init:bool=False):
 		# nodelist: list of ActivityNode
 		self.nodelist = nodelist
 
@@ -117,13 +154,24 @@ class Split():
 
 		# name: optional string, intendet to be used for splits that represent records
 		self.name = name
-		self.time_since_start = nodelist[0].time_since_start
 
+		# re_init: a flag that when True, enforces re-initialization of the nodes
+		# s.t. the first node is treated as if it is the beginning of an activity
+		# and all node-wise aggregated data (like elevation_gain, time_delta, etc.) is computed w.r.t. the start of this split
+		self.re_init = re_init
+		if self.re_init:
+			self.nodelist = [nodelist[0].copy()]
+			for i in range(1, len(nodelist)):
+				self.nodelist.append(nodelist[i].copy(predecessor=self.nodelist[i-1]))
+		else:
+			self.nodelist = nodelist
+
+		self.time_since_start = nodelist[0].time_since_start
 		self.length = sum([node.length for node in nodelist])
-		self.time_delta = sum([node.time_delta for node in nodelist])#, datetime.timedelta())
+		self.time_delta = sum([node.time_delta for node in nodelist])
 
 		self.elevation = self._get_mean(nodelist, "elevation")
-		self.elevation_gain = sum([node.elevation_delta for node in nodelist])
+		self.elevation_gain = sum([node.elevation_delta for node in nodelist if node.elevation_delta > 0])
 	
 		## todo: compute accurate data:
 		## this code ignores that the "sizes" of the nodes are not necessarily equal!
@@ -209,12 +257,17 @@ def construct_splits(nodelist:list, split_dimension:str="length", split_size:int
 				splits.append(Split(new_split_nodes, is_complete = False))
 	return splits
 
-def construct_splits_from_recorddata(nodelist:list, recorddata:list):
-	# recorddata: list fo DBH.RecordDataDTO
-	# constructs one split for each record in recorddata
+def construct_splits_from_recorddata(nodelist:list, record:DBH.RecordDataDTO):
+	# constructs one split from the sublist that is defined by the record
 
-	splits = []
-	for record in recorddata:
-		## todo
-		continue
-	return splits
+	start_node_id = None
+	end_node_id = None
+	n = len(nodelist)
+	i = 0
+	while (i < n and nodelist[i].time_since_start < record.starttime):
+		i += 1
+	start_node_id = i
+	while (i < n and nodelist[i].time_since_start <= record.endtime):
+		i += 1
+	end_node_id = i
+	return Split(nodelist[start_node_id:end_node_id], name=record.rtype_name+"_"+record.activity_name, re_init=True)
