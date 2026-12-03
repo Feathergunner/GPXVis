@@ -356,6 +356,14 @@ class Activity():
 				else:
 					self.colors.append(self._get_color_for_split(split, mso, cm))
 
+	def get_label_for_color(self, pso:PlotSpecificationObject) -> str:
+		if pso.key_color == AS.AXIS_ACTIVITY:
+			return self.activity_dto.name
+		elif not pso.key_color.datasource == AS.AXIS_NOAXIS and pso.key_color.color_cat:
+			return self._get_data(pso.key_color)
+		else:
+			return ""
+
 
 class ActivityPlotter(SubTask):
 	def __init__(self, activities:list):
@@ -529,6 +537,9 @@ class ActivityMapPlotter(ActivityPlotter):
 	def __init__(self, activities:list, mso:MapSpecificationObject):
 		self.activities = activities
 		self.mso = mso
+		self.add_legend = False
+		if not self.mso.key_color == AS.AXIS_NOAXIS and self.mso.key_color.color_cat:
+			self.add_legend = True
 		super().__init__(activities)
 
 	def _construct_gps_stats(self) -> None:
@@ -605,7 +616,6 @@ class ActivityMapPlotter(ActivityPlotter):
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
 		self._construct_routepoints()
-		self._setup_colorbar(self.mso)
 
 		# plot routes on map
 		for i in range(len(self.activities)):
@@ -617,9 +627,21 @@ class ActivityMapPlotter(ActivityPlotter):
 					points = []
 				points += [[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))]
 				segments.append(np.asarray(points))
-			self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+			segment_colors = [self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]
+			segment_label = ""
+			if self.add_legend:
+				segment_label = self.activities[i].get_label_for_color(self.mso)
+			self.axes.add_collection(LineCollection(segments, colors=segment_colors, label=segment_label))
 			if (i>0 and i%10 == 0):
 				self.progress += 1
+
+
+		if self.add_legend:
+			# ensure that each label appears only once:
+			handles, labels = self.axes.get_legend_handles_labels()
+			by_label = dict(zip(labels, handles))
+			self.axes.legend(by_label.values(), by_label.keys(), loc="upper right")
+			#self.axes.legend(loc="upper right")
 
 		plt.tight_layout()
 		plt.axis('off')
@@ -690,6 +712,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		current_split_id = 0
 		reached_final_split = False
 		with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
+			current_linecollection = None
 			while not reached_final_split:
 				# update process progress:
 				#self.progress += 1
@@ -719,8 +742,8 @@ class ActivityMapPlotter(ActivityPlotter):
 						y_max = int(endpoint_y - img_dim/2)
 						self.axes.set_xlim(x_min, x_max)
 						self.axes.set_ylim(y_min, y_max)
-				
-				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))]))
+				current_linecollection = LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(len(self.activities[i].splits))])
+				self.axes.add_collection(current_linecollection)
 				reached_final_split = reached_final_split and not remaining_splits
 
 				# convert pyplot plot to PIL image:

@@ -55,8 +55,8 @@ class AppInputManagerRouteMap(AppInputManager):
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
 		mso = Plotter.MapSpecificationObject(
-			detaillevel = self.map_zoom_lvl)#,
-			#key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+			detaillevel = self.map_zoom_lvl,
+			key_color=AxisSpecs.AXIS_NOAXIS)
 		plotter = Plotter.ActivityMapPlotter(activities, mso)
 		self.add_task_child(plotter)
 		self.outputfilepath = plotter.plot_routes(filename_prefix=self.filename_prefix)
