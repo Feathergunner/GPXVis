@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib as mpl
 
 from src.plotting.AxisSpecs import AxisDataSource, AXIS_NOAXIS, AXIS_DATE
-from src.plotting.org_plotting import LINECOLORS, COLOR_KEYS_CONTINUOUS
+from src.plotting.org_plotting import LINECOLORS
 
 from src.misc import get_sanitized_value
 
@@ -94,12 +94,13 @@ class ColorManager():
 		return color
 
 	def get_color_legend_data(self):
-		#if self.color_key.key in COLOR_KEYS_CONTINUOUS:
-		return (self.continuous_ticks, self.continuous_ticks_labels)
-		#else:
-		#	return ([],[])
+		if self.color_key.color_cont:
+			return (self.continuous_ticks, self.continuous_ticks_labels)
+		else:
+			return ([],[])
 
 	def get_color(self, x):
+		# return default color:
 		return "blue"
 
 	def get_color_by_activity(self, activity):

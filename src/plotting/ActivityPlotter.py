@@ -19,8 +19,7 @@ from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_va
 
 from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import LINECOLORS, DATA_KEYS_CATEGORICAL, PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, COLOR_KEYS_CONTINUOUS, COLOR_KEYS_CATEGORICAL, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
-
+from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
 
 def fig2img(fig):
 	"""
@@ -379,6 +378,8 @@ class ActivityPlotter(SubTask):
 		return plotname
 
 	def _setup_colorbar(self, pso:PlotSpecificationObject):
+		if not pso.key_color.color_cont:
+			return
 		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
@@ -497,8 +498,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		# init plot:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
 		self.cm = CM.ColorManager(self, self.gso)
-		if not self.gso.key_color.key in DATA_KEYS_CATEGORICAL+COLOR_KEYS_CATEGORICAL:
-			self._setup_colorbar(self.gso)
+		self._setup_colorbar(self.gso)
 		self._setup_plottype()
 		self._construct_plotdata()
 		self._setup_plot_axes()
@@ -605,9 +605,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
 		self._construct_routepoints()
-
-		if self.mso.key_color in COLOR_KEYS_CONTINUOUS:
-			self._setup_colorbar()
+		self._setup_colorbar(self.mso)
 
 		# plot routes on map
 		for i in range(len(self.activities)):
