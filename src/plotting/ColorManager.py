@@ -3,6 +3,7 @@
 
 import numpy as np
 import matplotlib as mpl
+from numpy.core import numeric
 
 from src.plotting.AxisSpecs import AxisDataSource, AXIS_NOAXIS, AXIS_DATE
 from src.plotting.org_plotting import LINECOLORS

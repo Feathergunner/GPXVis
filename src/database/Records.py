@@ -3,7 +3,7 @@
 
 from src.database.DBinit import db
 from src.database.Athlete import Athlete
-from src.database.Activity import ActivityType, Activity, ActivityDTO
+from src.database.Activity import ActivityType, Activity
 
 from src.misc import format_time_hours
 
@@ -16,37 +16,6 @@ class RecordType(db.Model):
 	distance = db.Column(db.Float, nullable=False)
 	name = db.Column(db.String, nullable=False)
 
-def add_recordtype(
-		activitytype_id:int,
-		distance:float,
-		name:str):
-	# check if recordtype exist:
-	existing_records = db.session.execute(db.select(RecordType).where(RecordType.name==name, RecordType.activitytype_id==activitytype_id)).scalar_one_or_none()
-	if existing_records is None:
-		new_recordtype = RecordType(
-			activitytype_id=activitytype_id,
-			distance=distance,
-			name=name)
-		db.session.add(new_recordtype)
-		db.session.commit()
-	else:
-		# recordtype already exists!
-		return
-
-def get_recordtypes_by_(activitytype_id:int=None):
-	query = db.select(RecordType)
-
-	if activitytype_id is not None:
-		query = query.where(RecordType.activitytype_id==activitytype_id)
-
-	recordtypes = db.session.execute(query).scalars().all()
-	return recordtypes
-
-def get_recordtypes_by_activitytypename(activitytypename:str=None):
-	activitytype_id = db.session.execute(db.select(ActivityType.id).where(ActivityType.name == activitytypename)).scalar_one_or_none()
-	return get_recordtypes_by_(activitytype_id)
-
-### RECORD DATA ###
 
 class RecordData(db.Model):
 	'''
@@ -120,67 +89,3 @@ class RecordDataDTO():
 			"activity_name" : self.activity_name,
 			"date" : self.date
 		}
-
-def add_recorddata(
-		recordtype_id:int,
-		activity_id:int,
-		time:float,
-		starttime:float,
-		elevation_gain:float,
-		elevation_delta:float):
-	# check if this record (i.e. combination of activity and recordtype) already exists:
-	existing_record = db.session.execute(db.select(RecordData).where(RecordData.activity_id==activity_id, RecordData.recordtype_id==recordtype_id)).scalar_one_or_none()
-	if existing_record is None:
-		new_recorddata = RecordData(
-			recordtype_id=recordtype_id,
-			athlete_id=db.session.execute(db.select(Activity.athlete_id).where(Activity.id==activity_id)).scalar_one_or_none(),
-			activity_id=activity_id,
-			time=time,
-			starttime=starttime,
-			endtime=starttime+time,
-			elevation_gain=elevation_gain,
-			elevation_delta=elevation_delta)
-		db.session.add(new_recorddata)
-		db.session.commit()
-		return RecordDataDTO(new_recorddata)
-	else:
-		# record already exists!
-		return None
-
-def get_recorddata_and_activity_by_record_ids(recorddata_ids:list):
-	records_and_activities = db.session.execute(
-		db.select(RecordData, Activity)
-			.join(Activity, Activity.id == RecordData.activity_id)
-			.where(RecordData.id.in_(recorddata_ids))).all()
-	return [[RecordDataDTO(rec_act[0]), ActivityDTO(rec_act[1])] for rec_act in records_and_activities]
-
-def get_recorddata_by_(
-		activity_ids:list=None,
-		recordtype_ids:list=None,
-		athlete_ids:list=None) -> list:
-	'''
-	Get from database:
-	- all records of a single athlete
-	- all records of a specific type
-	- the unique record of a specific type of an athlete
-	- all records.
-	'''
-	query = db.select(RecordData)
-
-	# restrict by activity:
-	if activity_ids is not None:
-		query = query.where(
-			RecordData.activity_id.in_(activity_ids))
-
-	# restrict by recordtype:
-	if recordtype_ids is not None:
-		query = query.where(
-			RecordData.recordtype_id.in_(recordtype_ids))
-
-	# restrict by acthlte:
-	if athlete_ids is not None:
-		query = query.where(
-			RecordData.athlete_id.in_(athlete_ids))
-
-	records = db.session.execute(query).scalars().all()
-	return [RecordDataDTO(record) for record in records]

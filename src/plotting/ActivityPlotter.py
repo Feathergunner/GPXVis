@@ -4,7 +4,7 @@
 import io
 import os
 import subprocess
-from datetime import datetime
+from typing import assert_type
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
@@ -121,41 +121,41 @@ class MapSpecificationObject(PlotSpecificationObject):
 		self.add_border = True
 
 		# map image size in pixel:
-		self.dim_x = None#dim_x
-		self.dim_y = None#dim_y
+		self.dim_x:int|None = None#dim_x
+		self.dim_y:int|None = None#dim_y
 
 		# gps and maptile stats:
 		# gps range of activity nodes:
-		self.latitude_min = None
-		self.latitude_max = None
-		self.longitude_min = None
-		self.longitude_max = None
+		self.latitude_min:float|None = None
+		self.latitude_max:float|None = None
+		self.longitude_min:float|None = None
+		self.longitude_max:float|None = None
 
 		# map tile indices:
-		self.tile_x_min = None
-		self.tile_x_max = None
-		self.tile_y_min = None
-		self.tile_y_max = None
-		self.tile_x_range = None
-		self.tile_y_range = None
+		self.tile_x_min:int|None = None
+		self.tile_x_max:int|None = None
+		self.tile_y_min:int|None = None
+		self.tile_y_max:int|None = None
+		self.tile_x_range:int|None = None
+		self.tile_y_range:int|None = None
 
 		# gps coordinates of tiles:
-		self.latitude_mintile = None
-		self.latitude_maxtile = None
-		self.longitude_mintile = None
-		self.longitude_maxtile = None
-		self.tile_latitude_range = None
-		self.tile_longitude_range = None
+		self.latitude_mintile:float|None = None
+		self.latitude_maxtile:float|None = None
+		self.longitude_mintile:float|None = None
+		self.longitude_maxtile:float|None = None
+		self.tile_latitude_range:float|None = None
+		self.tile_longitude_range:float|None = None
 
-	def setup_map(self, latitude_min, latitude_max, longitude_min, longitude_max):
+	def setup_map(self, latitude_min:float, latitude_max:float, longitude_min:float, longitude_max:float):
 		self.latitude_min = latitude_min
 		self.latitude_max = latitude_max
 		self.longitude_min = longitude_min
 		self.longitude_max = longitude_max
 
 		# get min/max tile coordinates:
-		self.tile_x_min, self.tile_y_min = osmmd.latlong_to_merccoords(self.latitude_min, self.longitude_min, self.detaillevel)
-		self.tile_x_max, self.tile_y_max = osmmd.latlong_to_merccoords(self.latitude_max, self.longitude_max, self.detaillevel)
+		(self.tile_x_min, self.tile_y_min) = osmmd.latlong_to_merccoords(self.latitude_min, self.longitude_min, self.detaillevel)
+		(self.tile_x_max, self.tile_y_max) = osmmd.latlong_to_merccoords(self.latitude_max, self.longitude_max, self.detaillevel)
 		self.tile_x_max += 1
 		self.tile_y_min += 1
 		if self.add_border:
@@ -207,7 +207,7 @@ class Activity():
 		self.ys = []
 		self.colors = []
 
-	def init_gps_range(self, pso:PlotSpecificationObject=None):
+	def init_gps_range(self, pso:PlotSpecificationObject|None=None):
 		'''
 		check all relevant nodes to determine range of gps coordinates:
 		'''
@@ -229,7 +229,7 @@ class Activity():
 					if self.longitude_max is None or node.longitude>self.longitude_max:
 						self.longitude_max = node.longitude
 
-	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:PlotSpecificationObject=None):
+	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:PlotSpecificationObject|None=None) -> None:
 		# construct splits:
 		self.full_activity = AP.Split(self.nodelist)
 		if pso is None or not pso.records_only:
@@ -237,7 +237,7 @@ class Activity():
 		if pso is not None and (pso.records_only or pso.records_highlight):
 			self.recordsplits = {record.id : AP.construct_splits_from_recorddata(self.nodelist, record) for record in self.records}
 
-	def get_complete_splits(self):
+	def get_complete_splits(self) -> list[AP.Split]:
 		return [s for s in self.splits if s.is_complete]
 
 	def _get_color_for_split(self, split:AP.Split, pso:PlotSpecificationObject, cm:CM.ColorManager):
@@ -250,7 +250,7 @@ class Activity():
 		else:
 			return None
 
-	def _get_data(self, key, split:AP.Split=None, node:AP.PathNode=None):
+	def _get_data(self, key, split:AP.Split|None=None, node:AP.PathNode|None=None):
 		'''
 		get single datapoint based on key
 		'''
@@ -280,6 +280,7 @@ class Activity():
 		x = None
 		y = None
 		if not node.is_valid():
+			#raise Exception("Error! Node not valid!")
 			return (x,y)
 
 		# compute pixel offsets:
@@ -342,7 +343,7 @@ class Activity():
 
 		if mso.records_only:
 			## todo: plot only records
-			for record in self.recordlist:
+			for record in self.records:
 				continue
 		else:
 			for split in self.splits:
@@ -387,6 +388,9 @@ class ActivityPlotter(SubTask):
 			self.add_legend = False
 
 	def _add_legend(self, pso:PlotSpecificationObject):
+		if self.axes is None:
+			raise Exception("Error: Axis not defined!")
+
 		if not pso.key_color == AS.AXIS_ACTIVITY:
 			# ensure that each label appears only once:
 			handles, labels = self.axes.get_legend_handles_labels()
@@ -404,6 +408,8 @@ class ActivityPlotter(SubTask):
 	def _setup_colorbar(self, pso:PlotSpecificationObject):
 		if not pso.key_color.color_cont:
 			return
+		if self.cm is None:
+			raise Exception("Error! ColorManager not defined!")
 		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
@@ -417,6 +423,8 @@ class ActivityPlotter(SubTask):
 		cbar.set_ticklabels(color_tick_labels)
 
 	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int) -> str:
+		if self.figure is None:
+			raise Exception("Error! No figure defined.")
 		# save plot:
 		outputfolder = os.path.join("output", subfolder_name)
 		ensure_dir_exists(outputfolder)
@@ -568,10 +576,10 @@ class ActivityMapPlotter(ActivityPlotter):
 		'''
 		Computes all stats required for plotting the gpx data onto a map.
 		'''
-		latitude_min = None
-		latitude_max = None
-		longitude_min = None
-		longitude_max = None
+		latitude_min:float|None = None
+		latitude_max:float|None = None
+		longitude_min:float|None = None
+		longitude_max:float|None = None
 		# get min/max lon/lat from all nodes:
 		for activity in self.activities:
 			activity.init_gps_range()
@@ -608,7 +616,7 @@ class ActivityMapPlotter(ActivityPlotter):
 			# init plot:
 			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=MAP_DPI)
 			self.axes.set_zorder(1)
-			self.axes.set_position([0, 0, 1, 1])
+			self.axes.set_position((0, 0, 1, 1))
 			self.axes.set_axis_off()
 
 			# update mso:
@@ -770,9 +778,9 @@ class ActivityMapPlotter(ActivityPlotter):
 				proc.stdin.write(frame.tobytes())
 
 				current_split_id += 1
-
-		proc.stdin.close()
-		return_code = proc.wait()
+			proc.stdin.close()
+			return_code = proc.wait()
+			
 		if return_code != 0:
 			raise RuntimeError(f"FFmpeg exited with code {return_code}")
 		self.finish_progress()

@@ -187,7 +187,7 @@ async function runTourPlotter() {
 			animation_speedup: document.getElementById("input_animation_speedup").value,
 			animation_fps: document.getElementById("input_animation_fps").value,
 			animation_zoom_in: document.getElementById("input_animation_zoom").checked,
-			color_key: document.getElementById("form_select_color_key").elements["color_key"].value,
+			//color_key: document.getElementById("form_select_color_key").elements["color_key"].value,
 			filename: document.getElementById("input_filename").value
 		})
 	});

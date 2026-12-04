@@ -1,10 +1,7 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-import os
-
 from src.SubTask import SubTask
-from org import GPX_DIR
 
 from src import ActivityPath as AP
 from src.plotting import ActivityPlotter as Plotter
@@ -12,20 +9,16 @@ from src.plotting import AxisSpecs
 
 class AppInputManager(SubTask):
 	def __init__(self, taskname:str, taskweight:int):
-		self.map_zoom_lvl = None
-		self.color_axis_id = None
-		self.filename_prefix = None
-		self.outputfilepath = None
+		self.axis_color_id:int|None = None
+		self.filename_prefix:str = ""
+		self.outputfilepath:str|None = None
 		super().__init__(taskname, taskweight)
 
 	def __str__(self):
 		retstr = super().__str__()+"\n"
 		retstr += "Target Filename: "+str(self.filename_prefix)+"\n"
-		retstr += "line color specified by: "+str(self.color_key)+"\n"
+		retstr += "line color specified by: "+str(self.axis_color_id)+"\n"
 		return retstr
-
-	def set_zoom(self, map_zoom_lvl:int):
-		self.map_zoom_lvl = map_zoom_lvl
 
 	def set_activities(self, activities:list):
 		'''
@@ -37,25 +30,32 @@ class AppInputManager(SubTask):
 		self.filename_prefix = filename
 
 	def set_color_axis(self, color_key:int):
-		self.color_axis_id = color_key
+		self.axis_color_id = color_key
 
 class AppInputManagerRouteMap(AppInputManager):
 	def __init__(self):
 		super().__init__("AppInputManagerRouteMap",3)
-		self.ref_lat = None
-		self.ref_lon = None
+		self.map_detail_level:int|None = None
+		#self.ref_lat = None
+		#self.ref_lon = None
 
 	def __str__(self):
 		retstr = super().__str__()
-		retstr += "Map zoom level: "+str(self.map_zoom_lvl)+"\n"
+		retstr += "Map zoom level: "+str(self.map_detail_level)+"\n"
 		return retstr
 
-	def run_plotter(self):
+	def set_zoom(self, map_detail_level:int) -> None:
+		self.map_detail_level = map_detail_level
+
+	def run_plotter(self) -> str:
+		if self.map_detail_level is None:
+			raise Exception("Error! Map detail level not set!")
+
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
 		mso = Plotter.MapSpecificationObject(
-			detaillevel = self.map_zoom_lvl,
+			detaillevel = self.map_detail_level,
 			key_color=AxisSpecs.AXIS_NOAXIS)
 		plotter = Plotter.ActivityMapPlotter(activities, mso)
 		self.add_task_child(plotter)
@@ -64,28 +64,31 @@ class AppInputManagerRouteMap(AppInputManager):
 		self.finish_progress()
 		return self.outputfilepath
 
-class AppInputManagerTourAnimation(AppInputManager):
+class AppInputManagerTourAnimation(AppInputManagerRouteMap):
 	def __init__(self):
-		super().__init__("AppInputManagerTourAnimation",2)
+		AppInputManager.__init__(self, "AppInputManagerTourAnimation", 2)
 		
 	def __str__(self):
 		retstr = super().__str__()
 		return retstr
 
-	def set_animation_settings(self, speedup:int, fps:int, zoom_in:bool):
+	def set_animation_settings(self, speedup:int, fps:int, zoom_in:bool) -> None:
 		self.speedup = speedup
 		self.fps = fps
 		self.zoom_in = zoom_in
 
-	def run_animation_builder(self):
+	def run_animation_builder(self) -> None:
+		if self.map_detail_level is None:
+			raise Exception("Error! Map detail level not set!")
+
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 
 		mso = Plotter.MapSpecificationObject(
 			split_type="time_delta",
-			split_size=self.speedup/self.fps,
-			detaillevel = self.map_zoom_lvl)#,
-			#key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+			split_size=int(self.speedup/self.fps),
+			detaillevel = self.map_detail_level)#,
+			#key_color=AxisSpecs.ALL_AXES[self.axis_color_id])
 		plotter = Plotter.ActivityMapPlotter(activities, mso)
 		self.add_task_child(plotter)
 		plotter.animate_routes(filename_prefix=self.filename_prefix, fps=self.fps, zoom_in=self.zoom_in)
@@ -94,8 +97,8 @@ class AppInputManagerTourAnimation(AppInputManager):
 class AppInputManagerActivityData(AppInputManager):
 	def __init__(self):
 		super().__init__("AppInputManagerActivityData",1)
-		self.axis_x_id = None
-		self.axis_y_id = None
+		self.axis_x_id:int|None = None
+		self.axis_y_id:int|None = None
 
 	def __str__(self):
 		retstr = super().__str__()
@@ -109,6 +112,15 @@ class AppInputManagerActivityData(AppInputManager):
 		self.axis_y_id = key
 
 	def run_plotter(self):
+		if self.axis_x_id is None:
+			raise Exception("Error! X-axis not set!")
+
+		if self.axis_y_id is None:
+			raise Exception("Error! Y-axis not set!")
+
+		if self.axis_color_id is None:
+			raise Exception("Error! Color axis not set!")
+
 		# plot daragraph of activities:
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
@@ -116,7 +128,7 @@ class AppInputManagerActivityData(AppInputManager):
 		gso = Plotter.GraphSpecificationObject(
 			key_x=AxisSpecs.ALL_AXES[self.axis_x_id],
 			key_y=AxisSpecs.ALL_AXES[self.axis_y_id],
-			key_color=AxisSpecs.ALL_AXES[self.color_axis_id])
+			key_color=AxisSpecs.ALL_AXES[self.axis_color_id])
 		plotter = Plotter.ActivityDataPlotter(activities, gso)
 		self.add_task_child(plotter)
 		self.outputfilepath = plotter.plot_data(filename_prefix=self.filename_prefix)
@@ -126,14 +138,26 @@ class AppInputManagerActivityData(AppInputManager):
 class AppInputManagerRecordData(AppInputManagerActivityData):
 	def __init__(self):
 		AppInputManager.__init__(self, "AppInputManagerRecordData", 1)
-		self.axis_x_id = None
-		self.axis_y_id = None
-		self.recordslists = None
+		self.axis_x_id:int|None = None
+		self.axis_y_id:int|None = None
+		self.recordslists:list|None = None
 
 	def set_records(self, recordslists:list):
 		self.recordslists = recordslists
 
 	def run_plotter(self):
+		if self.axis_x_id is None:
+			raise Exception("Error! X-axis not set!")
+
+		if self.axis_y_id is None:
+			raise Exception("Error! Y-axis not set!")
+
+		if self.axis_color_id is None:
+			raise Exception("Error! Color axis not set!")
+
+		if self.recordslists is None:
+			self.recordslists = [[] for _ in self.activities]
+
 		# plot datagraph of records:
 		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i], self.recordslists[i]) for i in range(len(self.activities))]
@@ -141,7 +165,7 @@ class AppInputManagerRecordData(AppInputManagerActivityData):
 		gso = Plotter.GraphSpecificationObject(
 			key_x=AxisSpecs.ALL_AXES[self.axis_x_id],
 			key_y=AxisSpecs.ALL_AXES[self.axis_y_id],
-			key_color=AxisSpecs.ALL_AXES[self.color_axis_id],
+			key_color=AxisSpecs.ALL_AXES[self.axis_color_id],
 			records_only=True)
 		plotter = Plotter.ActivityDataPlotter(activities, gso)
 		self.add_task_child(plotter)

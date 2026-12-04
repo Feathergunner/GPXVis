@@ -1,8 +1,9 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
+from datetime import timedelta
+
 import gpxpy
-import datetime
 import numpy as np
 
 from src.misc_geometry import get_latlon_vector_length
@@ -12,16 +13,16 @@ class PathNode():
 	'''
 	Class to represent nodes data with activity metadata
 	'''
-	n = 0
+	n:int = 0
 	def __init__(self, gpxpoint=None, predecessor=None):
 		'''
 		Constructs a graph node from a gpx point (as parsed by gpxpy)
 		'''
-		self.id = PathNode.n
+		self.id:int = PathNode.n
 		PathNode.n += 1
-		self.latitude = None
-		self.longitude = None
-		self.elevation = None
+		self.latitude:float|None = None
+		self.longitude:float|None = None
+		self.elevation:float|None = None
 		if gpxpoint is not None:
 			self.latitude = gpxpoint.latitude
 			self.longitude = gpxpoint.longitude
@@ -52,17 +53,22 @@ class PathNode():
 		copy_._init_data(predecessor)
 		return copy_
 
-	def __str__(self):
+	def __str__(self) -> str:
 		return "Node at position:("+str(self.latitude)+","+str(self.longitude)+"), elevation: "+str(self.elevation)
 
-	def __repr__(self):
+	def __repr__(self) -> str:
 		return str(self)
 
-	def is_valid(self):
+	def is_valid(self) -> bool:
+		if self.latitude is None or self.longitude is None:
+			return False
 		return self.latitude != 0 or self.longitude != 0
 
-	def get_position(self):
-		return (self.get_longitude(), self.get_latitude())
+	def get_position(self) -> tuple[float, float] | None:
+		if self.latitude is not None and self.longitude is not None:
+			return (self.latitude, self.longitude)
+		else:
+			return None
 
 
 class ActivityNode(PathNode):
@@ -85,7 +91,7 @@ class ActivityNode(PathNode):
 					self.cadence = int(extension.text)
 		self._init_activity_data(predecessor)
 
-	def _init_activity_data(self, predecessor=None):
+	def _init_activity_data(self, predecessor=None) -> None:
 		if predecessor is not None:
 			# compute stats relative to previous node:
 			self.distance_since_start = predecessor.distance_since_start + predecessor.length
@@ -142,21 +148,21 @@ class Split():
 	VALID_SPLIT_DIMENSIONS = ["length", "time_delta", "elevation_gain"]
 	def __init__(self, nodelist:list, is_complete:bool=True, name:str="", re_init:bool=False):
 		# nodelist: list of ActivityNode
-		self.nodelist = nodelist
+		self.nodelist:list = nodelist
 
 		# is_complete: a flag that signals if this split has the full required length
 		# 	this is ususally only False for the last split of an activity.
 		#	Incomplete splits might be omitted in some plots,
 		#	because their data lies outside the usual intervals
-		self.is_complete = is_complete
+		self.is_complete:bool = is_complete
 
 		# name: optional string, intendet to be used for splits that represent records
-		self.name = name
+		self.name:str = name
 
 		# re_init: a flag that when True, enforces re-initialization of the nodes
 		# s.t. the first node is treated as if it is the beginning of an activity
 		# and all node-wise aggregated data (like elevation_gain, time_delta, etc.) is computed w.r.t. the start of this split
-		self.re_init = re_init
+		self.re_init:bool = re_init
 		if self.re_init:
 			self.nodelist = [nodelist[0].copy()]
 			for i in range(1, len(nodelist)):
@@ -164,9 +170,9 @@ class Split():
 		else:
 			self.nodelist = nodelist
 
-		self.time_since_start = nodelist[0].time_since_start
-		self.length = sum([node.length for node in nodelist])
-		self.time_delta = sum([node.time_delta for node in nodelist])
+		self.time_since_start:timedelta = nodelist[0].time_since_start
+		self.length:float = sum([node.length for node in nodelist])
+		self.time_delta:float = sum([node.time_delta for node in nodelist])
 
 		self.elevation = self._get_mean(nodelist, "elevation")
 		self.elevation_gain = sum([node.elevation_delta for node in nodelist if node.elevation_delta > 0])
@@ -183,20 +189,20 @@ class Split():
 		self.heartrate_max = max([0]+self._get_cleanlist(nodelist, "heartrate"))
 		self.cadence = self._get_mean(nodelist, "cadence")
 
-	def _get_cleanlist(self, _list, parameter):
+	def _get_cleanlist(self, _list, parameter) -> list[float]:
 		# returns a list that contains only non-None values:
 		return [getattr(_obj, parameter) for _obj in _list if getattr(_obj, parameter) is not None]
 
-	def _get_mean(self, _list, parameter):
+	def _get_mean(self, _list, parameter) -> float:
 		# computes the mean of all non-None values in _list
 		# if _list only contains None returns 0
 		cleanlist = self._get_cleanlist(_list, parameter)
 		if len(cleanlist) > 0:
-			return np.mean(cleanlist)
+			return float(np.mean(cleanlist))
 		else:
 			return 0
 
-def construct_pathnodes(gpxdata, start_gpx_index:int=0) -> list:
+def construct_pathnodes(gpxdata, start_gpx_index:int=0) -> list[ActivityNode]:
 	# constructs a list of ActivityNodes from parsed gpx file
 	# gpxdata: data as returned by gpxpy.parse(), i.e.
 	#	gpxdata = gpxpy.parse(open(self.activity.filepath, 'r'))
@@ -217,14 +223,14 @@ def construct_pathnodes(gpxdata, start_gpx_index:int=0) -> list:
 					predecessor = new_node
 	return nodelist
 
-def construct_pathnodes_from_activitydto(activity_dto) -> list:
+def construct_pathnodes_from_activitydto(activity_dto) -> list[ActivityNode]:
 	# activity_dto: database.Activity.ActivityDTO
 	gpxdata = None
 	with open(activity_dto.filepath, 'r') as gpxfile:
 		gpxdata = gpxpy.parse(gpxfile)
 	return construct_pathnodes(gpxdata, activity_dto.start_gpx_index)
 
-def construct_splits(nodelist:list, split_dimension:str="length", split_size:int=1000, start_offset:int=0) -> list:
+def construct_splits(nodelist:list, split_dimension:str="length", split_size:int=1000, start_offset:int=0) -> list[Split]:
 	#check if split_dimension is valid:
 	if not split_dimension in Split.VALID_SPLIT_DIMENSIONS:
 		## todo: raise exception

@@ -1,7 +1,6 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-import os
 import math
 import numpy as np
 from matplotlib import pyplot as plt
@@ -49,7 +48,7 @@ def get_latlon_vector_length(d_lat:float, d_lon:float) -> float:
 	# and returns length in meters
 	dx = d_lat*METER_PER_DEG_LAT
 	dy = d_lon*METER_PER_DEG_LON
-	return np.linalg.norm([dx,dy],2)
+	return float(np.linalg.norm([dx,dy],2))
 
 def round_gps(lat:float, lon:float, precision:int=NODE_MERGE_PRECISION):
 	'''

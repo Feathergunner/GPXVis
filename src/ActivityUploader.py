@@ -7,6 +7,7 @@ import gpxpy
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
+from src.database import DatabaseHandler as DBH
 from src.database import Activity, Records
 from src.database.DBinit import db
 
@@ -75,10 +76,10 @@ def check_for_missing_records(activity:Activity.ActivityDTO) -> list:
 	Given a database.Activity.ActivityDTO, checks if this activity qualifies for any recordtype for which no recorddata yet exists.
 	Needs to be run within app_context!
 
-	Returns the list of database.Record.RecordType that contains all recordtypes for which this activity qualifies but that are not yet in the database.
+	Returns the list of database.Records.RecordType that contains all recordtypes for which this activity qualifies but that are not yet in the database.
 	'''
-	relevant_recordtypes = Record.get_recordtypes_by_(activity.activitytype_id)
-	existing_recordtype_ids = [record.recordtype_id for record in Record.get_recorddata_by_([activity.id])]
+	relevant_recordtypes = DBH.get_recordtypes_by_(activity.activitytype_id)
+	existing_recordtype_ids = [record.recordtype_id for record in DBH.get_recorddata_by_([activity.id])]
 	missing_recordtypes = []
 	for recordtype in relevant_recordtypes:
 		if recordtype.id not in existing_recordtype_ids and recordtype.distance*1000<activity.distance:
@@ -104,7 +105,7 @@ class RecordUpdater(SubTask):
 	def _compute_records(self) -> list:
 		'''
 		Parses activity graph and computes records.
-		Returns a list of database.Record.RecordData
+		Returns a list of database.Records.RecordData
 		'''
 		# init helper datastructure:
 		n_types = len(self.missing_recordtypes)
@@ -115,9 +116,9 @@ class RecordUpdater(SubTask):
 			total_distance_at_position[e_i+1] = total_distance_at_position[e_i]+self.nodelist[e_i].length
 			total_time_at_position[e_i+1] = total_time_at_position[e_i]+self.nodelist[e_i].delta_time
 		current_ends_pos = [0 for _ in  range(n_types)]
-		best_times = [None for _ in range(n_types)]
-		best_times_start_id = [None for _ in range(n_types)]
-		best_times_end_id = [None for _ in range(n_types)]
+		best_times:list[float|None] = [None for _ in range(n_types)]
+		best_times_start_id:list[int|None]  = [None for _ in range(n_types)]
+		best_times_end_id:list[int|None]  = [None for _ in range(n_types)]
 
 		# parse activitygraph to find record intervals:
 		current_start_pos = -1
@@ -132,7 +133,8 @@ class RecordUpdater(SubTask):
 					continue
 				else:
 					reached_end = False
-					if best_times[t_i] is None or time < best_times[t_i]:
+					current_record_time = total_time_at_position[current_ends_pos[t_i]]-total_time_at_position[current_start_pos]
+					if best_times[t_i] is None or current_record_time < best_times[t_i]:
 						best_times_start_id[t_i] = current_start_pos
 						best_times_end_id[t_i] = current_ends_pos[t_i]
 		
@@ -150,11 +152,11 @@ class RecordUpdater(SubTask):
 		recorddata = []
 		for t_i in range(n_types):
 			if best_times[t_i] is not None:
-				recorddata.append(Record.RecordData(
+				recorddata.append(Records.RecordData(
 					recordtype_id	= self.missing_recordtypes[t_i].id,
 					athlete_id		= self.activity.athlete_id,
 					activity_id		= self.activity.id,
-					time			= best_times[t_i].total_seconds(),
+					time			= best_times[t_i],
 					starttime		= best_times_start[t_i].total_seconds(),
 					endtime			= best_times[t_i].total_seconds()+best_times_start[t_i].total_seconds(),
 					elevation_gain	= elevation_gains[t_i],
@@ -178,7 +180,7 @@ class ActivityUploader(SubTask):
 				metadata = ActivityMetadata(gpxdata)
 				nodelist = AP.construct_pathnodes(gpxdata, metadata.start_index)
 				fullsplit = AP.Split(nodelist)
-				duration_total = fullsplit.delta_time.total_seconds()
+				duration_total = fullsplit.time_delta
 				distance_total = fullsplit.length
 				elevation_gain = fullsplit.elevation_gain
 				metadata.add_aggregated_statistics(duration_total, distance_total, elevation_gain)
@@ -190,7 +192,7 @@ class ActivityUploader(SubTask):
 				gpxfile.save(target_filepath)
 	
 				# Add data to database:
-				new_activity = Activity.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)
+				new_activity = DBH.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)
 				self.progress += 1
 
 				# create record data:

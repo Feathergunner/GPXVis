@@ -1,23 +1,19 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-import os
 import threading
-from flask import Flask, render_template, request, jsonify, url_for, send_from_directory
+from flask import Flask, render_template, request, jsonify, send_from_directory
 from flask_alembic import Alembic
 
-from src import SubTask
 from src import ActivityUploader as AU
 from src import AppInputManager as AIM
 
 from src.database import DatabaseHandler as DBH
-from src.database import Athlete, Activity, Records, DefaultSettings
+#from src.database import Athlete, Activity, Records, DefaultSettings
 from src.database.DBinit import db
 
-from src.misc import ensure_dir_exists, check_gps_range
-from src.misc_files import get_metadata_from_file
+from src.misc import check_gps_range
 
-from org import GPX_DIR
 from src.plotting.AxisSpecs import ALL_AXES_DICT
 
 app = Flask(__name__)
@@ -48,8 +44,8 @@ def index():
 
 @app.route("/upload")
 def upload():
-	_athletes = Athlete.get_all_athletes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"upload.html",
@@ -58,9 +54,9 @@ def upload():
 
 @app.route("/database")
 def database():
-	_athletes = Athlete.get_all_athletes()
-	_activity_types = Activity.get_all_activitytypes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"database.html",
@@ -70,9 +66,9 @@ def database():
 
 @app.route("/statistics")
 def statistics():
-	_athletes = Athlete.get_all_athletes()
-	_activity_types = Activity.get_all_activitytypes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"statistics.html",
@@ -83,9 +79,9 @@ def statistics():
 
 @app.route("/maps")
 def maps():
-	_athletes = Athlete.get_all_athletes()
-	_activity_types = Activity.get_all_activitytypes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"maps.html",
@@ -95,9 +91,9 @@ def maps():
 
 @app.route("/animations")
 def animations():
-	_athletes = Athlete.get_all_athletes()
-	_activity_types = Activity.get_all_activitytypes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"animations.html",
@@ -109,14 +105,14 @@ def animations():
 def activity():
 	return render_template(
 		"activity.html",
-		activity_ids=Activity.get_all_activity_ids_by_date()
+		activity_ids=DBH.get_all_activity_ids_by_date()
 		)
 
 @app.route("/records")
 def records():
-	_activity_types = Activity.get_all_activitytypes()
-	_records = Records.get_recorddata_by_()
-	_defaults = DefaultSettings.get_default_settings()
+	_activity_types = DBH.get_all_activitytypes()
+	_records = DBH.get_recorddata_by_()
+	_defaults = DBH.get_default_settings()
 
 	recordtypes_by_acttype = {}
 	records_by_type = {}
@@ -140,9 +136,9 @@ def records():
 
 @app.route("/settings")
 def settings():
-	_athletes = Athlete.get_all_athletes()
-	_activity_types = Activity.get_all_activitytypes()
-	_defaults = DefaultSettings.get_default_settings()
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
 
 	return render_template(
 		"settings.html",
@@ -153,7 +149,7 @@ def settings():
 @app.route("/api/add_athlete", methods=["POST"])
 def add_athlete():
 	athlete_name = request.get_json().get("name", "")
-	Athlete.add_athlete(athlete_name)
+	DBH.add_athlete(athlete_name)
 	return {
 		"status": "ok"
 	}
@@ -161,7 +157,7 @@ def add_athlete():
 @app.route("/api/delete_athletes", methods=["POST"])
 def delete_athletes():
 	athlete_ids = request.get_json().get("athlete_ids", "")
-	Athlete.delete_athletes(athlete_ids)
+	DBH.delete_athletes(athlete_ids)
 	return {
 		"status": "ok"
 	}
@@ -169,7 +165,7 @@ def delete_athletes():
 @app.route("/api/delete_types", methods=["POST"])
 def delete_types():
 	activity_type_ids = request.get_json().get("activity_type_ids", "")
-	Activity.delete_types(activity_type_ids)
+	DBH.delete_types(activity_type_ids)
 	return {
 		"status": "ok"
 	}
@@ -177,7 +173,7 @@ def delete_types():
 @app.route("/api/delete_activities", methods=["POST"])
 def delete_activities():
 	activity_ids = request.get_json().get("activity_ids", "")
-	Activity.delete_activities(activity_ids)
+	DBH.delete_activities(activity_ids)
 	return {
 		"status": "ok"
 	}
@@ -187,7 +183,7 @@ def rename_activities():
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 	new_name = data.get("new_name", "")
-	Activity.rename_activities(activity_ids, new_name)
+	DBH.rename_activities(activity_ids, new_name)
 	return {
 		"status": "ok"
 	}
@@ -217,16 +213,20 @@ def update_settings():
 	else:
 		type_id = type_ids[0]
 	min_date = None
-	DefaultSettings.set_default_settings(athlete_id, type_id, min_date, ref_lat, ref_lon)
+	DBH.set_default_settings(athlete_id, type_id, min_date, ref_lat, ref_lon)
 	return {"status": "ok"}
 
 @app.route("/api/get_default_map_parameter")
 def get_default_map_parameter():
-	print ("get default parameters")
-	defaults = DefaultSettings.get_default_settings()
-	return jsonify({
-		"default_latitude": defaults["location_latitude"],
-		"default_longitude": defaults["location_longitude"]})
+	defaults = DBH.get_default_settings()
+	if defaults is not None:
+		return jsonify({
+			"default_latitude": defaults["location_latitude"],
+			"default_longitude": defaults["location_longitude"]})
+	else:
+		return jsonify({
+			"default_latitude": 0,
+			"default_longitude": 0})
 
 def get_activities_from_query(data, consider_gps):
 	athlete_ids = data.get("athlete_ids", "")
@@ -235,7 +235,7 @@ def get_activities_from_query(data, consider_gps):
 	date_max = data.get("date_max", "")
 	use_unkown_date = data.get("use_unkown_date", "")
 
-	activities = Activity.get_activities_by_(athlete_ids=athlete_ids, activitytype_ids=type_ids, date_min=date_min, date_max=date_max, use_unkown_date=use_unkown_date)
+	activities = DBH.get_activities_by_(athlete_ids=athlete_ids, activitytype_ids=type_ids, date_min=date_min, date_max=date_max, use_unkown_date=use_unkown_date)
 
 	if consider_gps:
 		ref_lat = float(data.get("lat", ""))
@@ -273,8 +273,8 @@ def get_activity_and_records_by_activity_id():
 	Assumes the passed id is valid: does not check for exepctions or empty returns.
 	'''
 	requested_id = request.get_json().get("activity_id", "")
-	activity = Activity.get_activities_by_ids([requested_id])[0]
-	records = [record.to_dict() for record in Records.get_recorddata_by_(activity_ids=[activity.id])]
+	activity = DBH.get_activities_by_ids([requested_id])[0]
+	records = [record.to_dict() for record in DBH.get_recorddata_by_(activity_ids=[activity.id])]
 	return jsonify({"activity" : activity.to_dict(), "records" : records})
 
 @app.route("/api/get_activities_at_coordinate", methods=["POST"])
@@ -286,7 +286,7 @@ def get_activities_at_coordinate():
 @app.route("/api/uploadGPX", methods=["POST"])
 def upload_gpx():
 	files = request.files.getlist("files")
-	athlete_id = request.form["athlete_id"]
+	athlete_id = int(request.form["athlete_id"])
 
 	au = AU.ActivityUploader(files, athlete_id, app)
 	current_job = au
@@ -301,20 +301,19 @@ def upload_gpx():
 
 @app.route("/api/get_all_athletes_from_db", methods=["POST"])
 def get_all_athletes_from_db():
-	return jsonify(Athlete.get_all_athletes())
+	return jsonify(DBH.get_all_athletes())
 
 @app.route("/api/get_all_types_from_db", methods=["POST"])
 def get_all_activitytypes_from_db():
-	return jsonify(Activity.get_all_activitytypes())
+	return jsonify(DBH.get_all_activitytypes())
 
 @app.route("/api/runTourAnimation", methods=["POST"])
 def runTourAnimation():
 	global current_job
-	current_computation = "TourAnimation"
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 
-	aim_ta.set_activities(Activity.get_activities_by_ids(activity_ids))
+	aim_ta.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_ta.set_zoom(data.get("mapzoom", ""))
 	#aim_ta.set_color_axis(int(data.get("color_key", "")))
 	aim_ta.set_animation_settings(int(data.get("animation_speedup", "")), int(data.get("animation_fps", "")), bool(data.get("animation_zoom_in", "")))
@@ -333,14 +332,13 @@ def runTourAnimation():
 @app.route("/api/runMapPlotter", methods=["POST"])
 def run_MapPlotter():
 	global current_job
-	current_computation = "MapPlotter"
 	data = request.get_json()
 
 	activity_ids = data.get("activity_ids", "")
 	mapzoom = data.get("mapzoom", "")
 	filename = data.get("filename", "")
 
-	aim_rmap.set_activities(Activity.get_activities_by_ids(activity_ids))
+	aim_rmap.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_rmap.set_zoom(int(mapzoom))
 	aim_rmap.set_filename_prefix(filename)
 	
@@ -357,12 +355,11 @@ def run_MapPlotter():
 @app.route("/api/runDataPlotter", methods=["POST"])
 def run_DataPlotter():
 	global current_job
-	current_computation = "DataPlotter"
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 	filename = data.get("filename", "")
 
-	aim_ad.set_activities(Activity.get_activities_by_ids(activity_ids))
+	aim_ad.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_ad.set_key_x(int(data.get("axis_x", "")))
 	aim_ad.set_key_y(int(data.get("axis_y", "")))
 	aim_ad.set_color_axis(int(data.get("color_key", "")))
@@ -385,7 +382,7 @@ def run_RecordPlotter():
 	recorddata_ids = data.get("recorddata_ids", "")
 	filename = data.get("filename", "")
 
-	records_and_activities = Records.get_recorddata_and_activity_by_record_ids(recorddata_ids)
+	records_and_activities = DBH.get_recorddata_and_activity_by_record_ids(recorddata_ids)
 	records = [[rec_and_act[0]] for rec_and_act in records_and_activities]
 	activities = [rec_and_act[1] for rec_and_act in records_and_activities]
 
@@ -410,7 +407,7 @@ def run_RecordPlotter():
 def create_record_category():
 	data = request.get_json()
 	for activity_type in data.get("recordActivityType", ""):
-		Records.add_recordtype(
+		DBH.add_recordtype(
 			activity_type,
 			data.get("recordDistance", ""),
 			data.get("recordName", ""))

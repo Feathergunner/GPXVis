@@ -7,6 +7,7 @@ from datetime import timedelta, datetime, date
 import math
 import re
 import gpxpy
+from numpy.core import numeric
 
 from src.misc_geometry import get_latlon_vector_length
 
@@ -16,7 +17,7 @@ MAP_DEFAULT_ZOOM = 14
 date_format = r"\d\d\d\d-\d\d-\d\d"
 date_regex = re.compile(date_format)
 
-def get_sanitized_value(value):
+def get_sanitized_value(value) -> float:
 	'''
 	convert datetime or timedelta values to numeric
 	'''
@@ -64,7 +65,7 @@ def ensure_unique_filename(folder, filename, filetype="png") -> str:
 	return filename+suffix
 
 # Helper function to transform pace time from "m:ss"-format to float
-def pace_to_float(pace_str:str) -> float:
+def pace_to_float(pace_str:str) -> float | None:
     try:
         minutes, seconds = map(int, pace_str.strip().split(':'))
         return minutes + seconds / 60
@@ -95,7 +96,7 @@ def construct_speed_string(time:int, distance:int) -> str:
 	speed = (distance/1000) / (time/3600)
 	return f"{speed:.1f}"
 	
-def format_time(seconds:int) -> str:
+def format_time(seconds:int) -> str | None:
 	'''
 	formats an int of time in seconds into a string of min:sec
 	'''
@@ -105,7 +106,7 @@ def format_time(seconds:int) -> str:
 	secs = int(seconds % 60)
 	return f"{minutes}:{secs:02}"
 
-def format_time_hours(seconds:int, include_seconds:bool=False) -> str:
+def format_time_hours(seconds:int, include_seconds:bool=False) -> str | None:
 	'''
 	formats an int of time in seconds into a string of min:sec
 	'''
@@ -119,7 +120,7 @@ def format_time_hours(seconds:int, include_seconds:bool=False) -> str:
 	else:
 		return f"{hours}:{minutes:02}"
 
-def parse_full_date(date_str:str) -> datetime.date:
+def parse_full_date(date_str:str) -> date | None:
 	# date_str: in format YYYY-MM-DDT....
 	try:
 		date_part = date_str.split('T')[0] if date_str else None
@@ -129,7 +130,7 @@ def parse_full_date(date_str:str) -> datetime.date:
 		print(f"Error while parsing date '{date_str}': {e}")
 		return None
 		
-def parse_isodatestring(date_str:str) -> datetime.date:
+def parse_isodatestring(date_str:str) -> date:
 	'''
 	Parses a string in format YYYY-MM-DD to the corresponding datetime.date-object
 	'''
@@ -138,13 +139,13 @@ def parse_isodatestring(date_str:str) -> datetime.date:
 	datesplit = date_str.split('-')
 	return date(int(datesplit[0]), int(datesplit[1]), int(datesplit[2]))
 
-def get_timestamp_in_seconds(date_str:str) -> int:
+def get_timestamp_in_seconds(date_str:str) -> int | None:
 	# date_str: in format YYYY-MM-DDTHH:MM:SSZ
 	try:
 		utc_dt = datetime.strptime(date_str, '%Y-%m-%dT%H:%M:%S.%fZ')
 		# Convert UTC datetime to seconds since the Epoch
 		timestamp = (utc_dt - datetime(1970, 1, 1)).total_seconds()
-		return timestamp
+		return int(timestamp)
 	except Exception as e:
 		print(f"Error while parsing date '{date_str}': {e}")
 		return None
@@ -164,7 +165,7 @@ def tile_xy_to_latlon(x:int, y:int, zoom:int=MAP_DEFAULT_ZOOM) -> tuple:
 	lat = math.atan(math.sinh(math.pi-(y/2**zoom)*2*math.pi))*(180/math.pi)
 	return (lat, lon)
 
-def check_daterange(datestring:datetime.date, min_date:datetime.date, max_date:datetime.date) -> bool:
+def check_daterange(datestring:date, min_date:date, max_date:date) -> bool:
 	'''
 	datestring: specifies a date in the format DD.MM.YYYY
 	Checks if the date specified by datestring is within [min_date, max_date]

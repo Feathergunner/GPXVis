@@ -1,11 +1,9 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-import datetime
-
 from src.database.DBinit import db
-from src.database.Athlete import Athlete
 from src.database.Activity import ActivityType
+from src.database.Athlete import Athlete
 
 class DefaultSettings(db.Model):
 	'''
@@ -33,40 +31,3 @@ class DefaultSettings(db.Model):
 			key : key_value_pairs[key] for key in key_value_pairs if key_value_pairs[key] is not None
 		}
 		return settings_dict
-
-def set_default_settings(
-		athlete_id:int=None,
-		activitytype_id:int=None,
-		mindate:datetime.datetime=None,
-		latitude:float=None,
-		longitude:float=None) -> None:
-	# get default setting, if one exists:
-	setting = db.session.execute(db.select(DefaultSettings).order_by(DefaultSettings.id)).scalar_one_or_none()
-	if setting is None:
-		# create new setting
-		setting = DefaultSettings()
-		db.session.add(setting)
-		db.session.commit()
-	# (else overwrite existing setting)
-
-	if athlete_id is not None:
-		setting.athlete_id = athlete_id
-	if activitytype_id is not None:
-		setting.activitytype_id = activitytype_id
-	if mindate is not None:
-		setting.mindate = mindate
-	if latitude is not None and longitude is not None:
-		setting.location_latitude = latitude
-		setting.location_longitude = longitude
-
-	db.session.commit()
-
-def get_default_settings():
-	'''
-	Gets default settings from database.
-	Assumes there is only one default setting.
-	'''
-	settings = db.session.execute(db.select(DefaultSettings).order_by(DefaultSettings.id)).scalar_one_or_none()
-	if settings is None:
-		return None
-	return settings.to_dict

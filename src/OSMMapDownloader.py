@@ -4,7 +4,7 @@
 import os
 import math
 import urllib.request
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from src.SubTask import SubTask
 
@@ -22,11 +22,11 @@ DIR_TILE_CACHE:str = "tilecache"
 EXAMPLE_LATITUDE = 52.5
 EXAMPLE_LONGITUDE = 13.4
 
-def ensure_dir_exists(directory:str):
+def ensure_dir_exists(directory:str) -> None:
 	if not os.path.exists(directory):
 		os.makedirs(directory)
 
-def latlong_to_merccoords(lat:float, lon:float, zoom:int):
+def latlong_to_merccoords(lat:float, lon:float, zoom:int) -> tuple[int, int]:
 	'''
 	computes the (x,y)-coordinates of the maptile that covers a (latitude, longitude)-coordinate.
 	longitude corresponds to x, and latitude corresponds to y
@@ -38,7 +38,7 @@ def latlong_to_merccoords(lat:float, lon:float, zoom:int):
 	y = int((1-(math.log(math.tan(lat*(math.pi/180))+(1/(math.cos(lat*(math.pi/180))))))/math.pi)*2**(zoom-1))
 	return (x,y)
 
-def tile_xy_to_latlon(x:int, y:int, zoom:int):
+def tile_xy_to_latlon(x:int, y:int, zoom:int) -> tuple[float, float]:
 	'''
 	computes latitude and longitude of (0,0) position on a maptile specified by x,y,zoom.
 
@@ -69,10 +69,10 @@ class MapTile:
 		self.filepath = os.path.join(DIR_MAPS, DIR_TILE_CACHE, self.name+".png")
 		self.filewebpath:str = self._construct_tile_webpath()
 
-	def __str__(self):
+	def __str__(self) -> str:
 		return "tile_z:"+str(self.zoom)+"_x:"+str(self.x)+"_y:"+str(self.y)
 
-	def __repr__(self):
+	def __repr__(self) -> str:
 		return str(self)
 
 	def _construct_tile_name(self) -> str:
@@ -87,7 +87,7 @@ class MapTile:
 		'''
 		return str(self.zoom)+"/"+str(self.x)+"/"+str(self.y)+".png"
 
-	def check_if_cached(self, cachedir:str=None) -> bool:
+	def check_if_cached(self, cachedir:str|None=None) -> bool:
 		'''
 		To run before download.
 		Ensures the cache-directory exists and checks if tile-image-file is already present.
@@ -97,7 +97,7 @@ class MapTile:
 		ensure_dir_exists(cachedir)
 		return os.path.isfile(self.filepath)
 
-	def download(self, force_download:bool=False, verbose:bool=False):
+	def download(self, force_download:bool=False, verbose:bool=False) -> None:
 		'''
 		Downloads the tile from open street map server,
 		but only if it is not cached or force_download == True
@@ -115,13 +115,13 @@ class MapTile:
 
 class OSMMapDownloader(SubTask):
 	def __init__(self,
-			lat_min:int,
-			lat_max:int,
-			lon_min:int,
-			lon_max:int,
+			lat_min:float,
+			lat_max:float,
+			lon_min:float,
+			lon_max:float,
 			zoom:int=MAP_DEFAULT_ZOOM,
 			add_border:bool=False,
-			route:list=None):
+			route:list|None=None):
 		'''
 		lat_min, lat_max, lon_min, lon_max: range of latitude and longitude to be covered
 		zoom: detail level of map. zoom = 0 covers the whole world, maximum is zoom = 19.
@@ -152,7 +152,7 @@ class OSMMapDownloader(SubTask):
 		self.lon_max:int = lon_max
 		self.zoom:int = zoom
 		self.add_border:bool = add_border
-		self.route:list = route
+		self.route:list|None = route
 		self._compute_maptile_coords()
 		self._compute_map_dimensions()
 		super().__init__("MapDownloader", 2+(self.n_tx*self.n_ty)//20)
@@ -161,13 +161,13 @@ class OSMMapDownloader(SubTask):
 		self.filename:str = self.name+".png"
 		self.progress += 1
 
-	def __str__(self):
+	def __str__(self) -> str:
 		return self.name
 
-	def __repr__(self):
+	def __repr__(self) -> str:
 		return str(self)
 
-	def _compute_maptile_coords(self):
+	def _compute_maptile_coords(self) -> None:
 		'''
 		computes range of tiles (x_min, x_max), (y_min, y_max) that are
 		required to cover specified latitudes and longitudes at specified zoom level.
@@ -188,7 +188,7 @@ class OSMMapDownloader(SubTask):
 			self.x_max += 1
 			self.y_max += 1
 
-	def _compute_map_dimensions(self):
+	def _compute_map_dimensions(self) -> None:
 		'''
 		compute total dimension of map
 		in tiles (n_tx, n_ty)
@@ -201,7 +201,7 @@ class OSMMapDownloader(SubTask):
 		self.n_px = self.n_tx * MAP_DIM_TILE
 		self.n_py = self.n_ty * MAP_DIM_TILE
 
-	def _init_maptiles(self):
+	def _init_maptiles(self) -> None:
 		'''
 		Initializes maptiles.
 		'''
@@ -213,7 +213,6 @@ class OSMMapDownloader(SubTask):
 				borderdim = 0
 				if self.add_border:
 					borderdim = 1
-				tiles_this_point = []
 				for tx in range(x-borderdim, x+borderdim+1):
 					if tx not in self.required_tile_ids:
 						self.required_tile_ids[tx] = []
@@ -269,7 +268,7 @@ class OSMMapDownloader(SubTask):
 				self.progress += 1
 		return True
 
-	def _combine_tiles(self, debug_tiles:bool=False) -> Image:
+	def _combine_tiles(self, debug_tiles:bool=False) -> Image.Image:
 		'''
 		Combines all tiles into a single image and saves it in DIR_MAPS
 
@@ -297,7 +296,7 @@ class OSMMapDownloader(SubTask):
 						draw.text((ix*MAP_DIM_TILE+10, iy*MAP_DIM_TILE+10),"("+str(ix+self.x_min)+","+str(iy+self.y_min)+")",(200,0,0))
 		return mapimage
 
-	def get_map(self, custom_filename:str=None, debug_tiles:bool=False):
+	def get_map(self, custom_filename:str|None=None, debug_tiles:bool=False):
 		'''
 		Downloads required tiles (if not already cached) and constructs the map.
 		If custom_filename is not specified,
