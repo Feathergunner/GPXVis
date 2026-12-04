@@ -368,6 +368,7 @@ class Activity():
 class ActivityPlotter(SubTask):
 	def __init__(self, activities:list):
 		self.activities = activities
+		self.add_legend = False
 
 		self.cm = None
 		self.figure = None
@@ -378,6 +379,21 @@ class ActivityPlotter(SubTask):
 		self.min_y = None
 		self.max_y = None
 		super().__init__("ActivityPlotter", 3+len(self.activities)//10)
+
+	def _set_legend_flag(self, pso:PlotSpecificationObject):
+		if not pso.key_color == AS.AXIS_NOAXIS and pso.key_color.color_cat:
+			self.add_legend = True
+		else:
+			self.add_legend = False
+
+	def _add_legend(self, pso:PlotSpecificationObject):
+		if not pso.key_color == AS.AXIS_ACTIVITY:
+			# ensure that each label appears only once:
+			handles, labels = self.axes.get_legend_handles_labels()
+			by_label = dict(zip(labels, handles))
+			self.axes.legend(by_label.values(), by_label.keys(), loc="upper right")
+		else:
+			self.axes.legend(loc="upper right")
 
 	def _construct_plotname(self, so, prefix:str) -> str:
 		plotname = so.name_base
@@ -416,6 +432,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		self.activities = activities
 		self.gso = gso
 		super().__init__(activities)
+		self._set_legend_flag(gso)
 
 	def _construct_plotname(self, prefix:str) -> str:
 		plotname = super()._construct_plotname(self.gso, prefix)
@@ -513,6 +530,9 @@ class ActivityDataPlotter(ActivityPlotter):
 
 		# plot data:
 		for i in range(len(self.activities)):
+			activity_label = ""
+			if self.add_legend:
+				activity_label = self.activities[i].get_label_for_color(self.gso)
 			if self.plottype == "lineplot":
 				segments = []
 				num_of_splitssegments = None
@@ -523,11 +543,15 @@ class ActivityDataPlotter(ActivityPlotter):
 				for j in range(num_of_splitssegments):
 					points = np.asarray([[self.activities[i].xs[j][k], self.activities[i].ys[j][k]] for k in range(len(self.activities[i].xs[j]))])
 					segments.append(points)
-				self.axes.add_collection(LineCollection(segments, colors=[self.activities[i].colors[j] for j in range(num_of_splitssegments)]))
+				segment_colors = [self.activities[i].colors[j] for j in range(num_of_splitssegments)]
+				self.axes.add_collection(LineCollection(segments, colors=segment_colors, label=activity_label))
 			elif self.plottype == "scatterplot":
-				self.axes.scatter(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors)
+				self.axes.scatter(self.activities[i].xs, self.activities[i].ys, color=self.activities[i].colors, label=activity_label)
 			if (i>0 and i%10 == 0):
 				self.progress += 1
+
+		if self.add_legend:
+			self._add_legend(self.gso)
 
 		result_filename = self._construct_plotname(filename_prefix)
 		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_GRAPHS, _pad_inches=0.2, _dpi=PLOT_DPI)
@@ -537,10 +561,8 @@ class ActivityMapPlotter(ActivityPlotter):
 	def __init__(self, activities:list, mso:MapSpecificationObject):
 		self.activities = activities
 		self.mso = mso
-		self.add_legend = False
-		if not self.mso.key_color == AS.AXIS_NOAXIS and self.mso.key_color.color_cat:
-			self.add_legend = True
 		super().__init__(activities)
+		self._set_legend_flag(mso)
 
 	def _construct_gps_stats(self) -> None:
 		'''
@@ -635,13 +657,8 @@ class ActivityMapPlotter(ActivityPlotter):
 			if (i>0 and i%10 == 0):
 				self.progress += 1
 
-
 		if self.add_legend:
-			# ensure that each label appears only once:
-			handles, labels = self.axes.get_legend_handles_labels()
-			by_label = dict(zip(labels, handles))
-			self.axes.legend(by_label.values(), by_label.keys(), loc="upper right")
-			#self.axes.legend(loc="upper right")
+			self._add_legend(self.mso)
 
 		plt.tight_layout()
 		plt.axis('off')
