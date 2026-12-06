@@ -146,10 +146,10 @@ class OSMMapDownloader(SubTask):
 		if zoom < 0 or zoom > 19:
 			raise ValueError("zoom out of range {0,...,19}")
 
-		self.lat_min:int = lat_min
-		self.lat_max:int = lat_max
-		self.lon_min:int = lon_min
-		self.lon_max:int = lon_max
+		self.lat_min:float = lat_min
+		self.lat_max:float = lat_max
+		self.lon_min:float = lon_min
+		self.lon_max:float = lon_max
 		self.zoom:int = zoom
 		self.add_border:bool = add_border
 		self.route:list|None = route

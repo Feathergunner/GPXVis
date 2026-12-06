@@ -111,12 +111,12 @@ class RecordUpdater(SubTask):
 		n_types = len(self.missing_recordtypes)
 		n_edges = len(self.nodelist)-1
 		total_distance_at_position = [0]+[-1 for _ in range(n_edges)]
-		total_time_at_position = [datetime.timedelta(0)]+[-1 for _ in range(n_edges)]
+		total_time_at_position = [0]+[-1 for _ in range(n_edges)]
 		for e_i in range(n_edges):
 			total_distance_at_position[e_i+1] = total_distance_at_position[e_i]+self.nodelist[e_i].length
 			total_time_at_position[e_i+1] = total_time_at_position[e_i]+self.nodelist[e_i].delta_time
 		current_ends_pos = [0 for _ in  range(n_types)]
-		best_times:list[float|None] = [None for _ in range(n_types)]
+		best_times:list[int|None] = [None for _ in range(n_types)]
 		best_times_start_id:list[int|None]  = [None for _ in range(n_types)]
 		best_times_end_id:list[int|None]  = [None for _ in range(n_types)]
 
@@ -137,6 +137,9 @@ class RecordUpdater(SubTask):
 					if best_times[t_i] is None or current_record_time < best_times[t_i]:
 						best_times_start_id[t_i] = current_start_pos
 						best_times_end_id[t_i] = current_ends_pos[t_i]
+
+		assert all([best_times_end_id[i] is not None for i in range(n_types)])
+		assert all([isinstance(best_times_end_id[i], int) for i in range(n_types)])
 		
 		# get exact time and elevation data:
 		best_times_start = [total_time_at_position[best_times_start_id[t_i]] for t_i in range(n_types)]
@@ -151,16 +154,15 @@ class RecordUpdater(SubTask):
 		# create recorddata objects:
 		recorddata = []
 		for t_i in range(n_types):
-			if best_times[t_i] is not None:
-				recorddata.append(Records.RecordData(
-					recordtype_id	= self.missing_recordtypes[t_i].id,
-					athlete_id		= self.activity.athlete_id,
-					activity_id		= self.activity.id,
-					time			= best_times[t_i],
-					starttime		= best_times_start[t_i].total_seconds(),
-					endtime			= best_times[t_i].total_seconds()+best_times_start[t_i].total_seconds(),
-					elevation_gain	= elevation_gains[t_i],
-					elevation_delta	= elevation_deltas[t_i]))
+			recorddata.append(Records.RecordData(
+				recordtype_id	= self.missing_recordtypes[t_i].id,
+				athlete_id		= self.activity.athlete_id,
+				activity_id		= self.activity.id,
+				time			= best_times[t_i],
+				starttime		= best_times_start[t_i].total_seconds(),
+				endtime			= best_times[t_i]+best_times_start[t_i].total_seconds(),
+				elevation_gain	= elevation_gains[t_i],
+				elevation_delta	= elevation_deltas[t_i]))
 		return recorddata
 
 
