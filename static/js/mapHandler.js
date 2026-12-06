@@ -11,7 +11,7 @@ async function initializeMap(){
 	Handles the map tool for GPS location selection.
 	*/
 	// ask for default map setting parameters:
-	const response = await fetch("/api/get_default_map_parameter");
+	const response = await fetch("/api/settings/get_default_map_parameter");
 	const data = await response.json();
 	default_lat = data.default_latitude;
 	default_lon = data.default_longitude;

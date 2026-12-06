@@ -23,14 +23,14 @@
 <body>
 	<nav class="navbar">
 		<a href="{{ url_for('index') }}">Home</a>
-		<a href="{{ url_for('upload') }}">Upload</a>
-		<a href="{{ url_for('database') }}">Database</a>
+		<a href="{{ url_for('upload.upload') }}">Upload</a>
+		<a href="{{ url_for('database.database') }}">Database</a>
 		<a href="{{ url_for('statistics') }}">Statistics</a>
 		<a href="{{ url_for('maps') }}">Maps</a>
 		<a href="{{ url_for('animations') }}">Animations</a>
         <a href="{{ url_for('activity') }}">Activity</a>
 		<a href="{{ url_for('records') }}">Records</a>
-		<a href="{{ url_for('settings') }}">Settings</a>
+		<a href="{{ url_for('settings.settings') }}">Settings</a>
 	</nav>
 
 	<main class="container">

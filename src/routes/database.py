@@ -1,0 +1,109 @@
+#!usr/bin/python
+# -*- coding: utf-8 -*-import string
+
+from flask import Blueprint, render_template, request, jsonify
+
+from src.database import DatabaseHandler as DBH
+
+bp_database = Blueprint("database", __name__)
+
+
+@bp_database.route("/database")
+def database():
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
+
+	return render_template(
+		"database.html",
+		athletes=_athletes,
+		activity_types=_activity_types,
+		default_setting=_defaults)
+
+@bp_database.route("/api/database/delete_athletes", methods=["POST"])
+def delete_athletes():
+	athlete_ids = request.get_json().get("athlete_ids", "")
+	DBH.delete_athletes(athlete_ids)
+	return {
+		"status": "ok"
+	}
+
+@bp_database.route("/api/database/delete_types", methods=["POST"])
+def delete_types():
+	activity_type_ids = request.get_json().get("activity_type_ids", "")
+	DBH.delete_types(activity_type_ids)
+	return {
+		"status": "ok"
+	}
+
+@bp_database.route("/api/database/delete_activities", methods=["POST"])
+def delete_activities():
+	activity_ids = request.get_json().get("activity_ids", "")
+	DBH.delete_activities(activity_ids)
+	return {
+		"status": "ok"
+	}
+
+@bp_database.route("/api/database/rename_activities", methods=["POST"])
+def rename_activities():
+	data = request.get_json()
+	activity_ids = data.get("activity_ids", "")
+	new_name = data.get("new_name", "")
+	DBH.rename_activities(activity_ids, new_name)
+	return {
+		"status": "ok"
+	}
+
+@bp_database.route("/api/database/get_activities_table", methods=["POST"])
+def get_activities_table():
+	data = request.get_json()
+	activities = DBH.get_activities_from_query(data, data.get("consider_gps", ""))
+
+	return render_template(
+		"components/activity_table.html",
+		activities = activities,
+		addselectioncheckbox = data.get("add_checkbox", ""),
+		defaultchecked = data.get("default_checked", "")
+	)
+
+@bp_database.route("/api/database/get_activities", methods=["POST"])
+def get_activities():
+	data = request.get_json()
+	activities = DBH.get_activities_from_query(data, False)
+	return jsonify(activities)
+
+@bp_database.route("/api/database/get_activity_and_records_by_activity_id", methods=["POST"])
+def get_activity_and_records_by_activity_id():
+	'''
+	Assumes the passed id is valid: does not check for exepctions or empty returns.
+	'''
+	requested_id = request.get_json().get("activity_id", "")
+	activity = DBH.get_activities_by_ids([requested_id])[0]
+	records = [record.to_dict() for record in DBH.get_recorddata_by_(activity_ids=[activity.id])]
+	return jsonify({"activity" : activity.to_dict(), "records" : records})
+
+@bp_database.route("/api/database//get_activities_at_coordinate", methods=["POST"])
+def get_activities_at_coordinate():
+	data = request.get_json()
+	activities = DBH.get_activities_from_query(data, True)
+	return jsonify(activities)
+
+@bp_database.route("/api/database/get_all_athletes_from_db", methods=["POST"])
+def get_all_athletes_from_db():
+	return jsonify(DBH.get_all_athletes())
+
+@bp_database.route("/api/database/get_all_types_from_db", methods=["POST"])
+def get_all_activitytypes_from_db():
+	return jsonify(DBH.get_all_activitytypes())
+
+@bp_database.route("/api/database/create_record_category", methods=["POST"])
+def create_record_category():
+	data = request.get_json()
+	for activity_type in data.get("recordActivityType", ""):
+		DBH.add_recordtype(
+			activity_type,
+			data.get("recordDistance", ""),
+			data.get("recordName", ""))
+	return {
+		"status": "ok"
+	}

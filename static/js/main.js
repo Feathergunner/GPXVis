@@ -15,7 +15,7 @@ async function addAthlete(){
 	/*
 	Add an athlete to the database
 	*/
-	const response = await fetch("/api/add_athlete", {
+	const response = await fetch("/api/upload/add_athlete", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -51,7 +51,7 @@ async function uploadFiles(){
 		);
 	}
 	const response = await fetch(
-		"/api/uploadGPX",{
+		"/api/upload/uploadGPX",{
 			method: "POST",
 			body: formData
 		}
@@ -75,7 +75,7 @@ async function getActivities(considergps=false, addcheckbox=false, defaultchecke
 		longitude = 0;
 	}
 
-	const response = await fetch("/api/get_activities_table", {
+	const response = await fetch("/api/database/get_activities_table", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -103,7 +103,7 @@ async function getActivities(considergps=false, addcheckbox=false, defaultchecke
 }
 
 async function deleteAthletes() {
-	const response = await fetch("api/delete_athletes", {
+	const response = await fetch("api/database/delete_athletes", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -116,7 +116,7 @@ async function deleteAthletes() {
 }
 
 async function deleteTypes() {
-	const response = await fetch("api/delete_types", {
+	const response = await fetch("api/database/delete_types", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -129,7 +129,7 @@ async function deleteTypes() {
 }
 
 async function deleteActivities() {
-	const response = await fetch("api/delete_activities", {
+	const response = await fetch("api/database/delete_activities", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -141,7 +141,7 @@ async function deleteActivities() {
 }
 
 async function renameActivities() {
-	const response = await fetch("/api/rename_activities", {
+	const response = await fetch("/api/database/rename_activities", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -158,7 +158,7 @@ async function runMapPlotter() {
 	Initiates plotting map of activities
 	*/
 
-	const response = await fetch("/api/runMapPlotter", {
+	const response = await fetch("/api/plotting/runMapPlotter", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -176,7 +176,7 @@ async function runTourPlotter() {
 	/*
 	Initiates creating tour animation
 	*/
-	const response = await fetch("/api/runTourAnimation", {
+	const response = await fetch("/api/plotting/runTourAnimation", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -198,7 +198,7 @@ async function runDataPlotter() {
 	/*
 	Initiates plotting graph of activity data
 	*/
-	const response = await fetch("/api/runDataPlotter", {
+	const response = await fetch("/api/plotting/runDataPlotter", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -221,7 +221,7 @@ async function runDataPlotterRecords(){
 	/*
 	Initiates the RouteProfilePlotter for record data
 	*/
-	const response = await fetch("/api/runRecordPlotter", {
+	const response = await fetch("/api/plotting/runRecordPlotter", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -245,7 +245,7 @@ function selectAllActivities(select=true) {
 }
 
 async function createRecordCategory(){
-	const response = await fetch("/api/create_record_category", {
+	const response = await fetch("/api/database/create_record_category", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
@@ -264,7 +264,7 @@ function monitorProgress() {
 	*/
 	const interval = setInterval(
 		async () => {
-			const response = await fetch("/api/progress");
+			const response = await fetch("/api/plotting/progress");
 			const data = await response.json();
 			console.log("progress:")
 			console.log(data)
@@ -295,7 +295,7 @@ async function openResultImage(){
 	/*
 	Opens an image in a new tab.
 	*/
-	const response = await fetch("/api/getResultPath");
+	const response = await fetch("/api/plotting/getResultPath");
 	const data = await response.json();
 	console.log(data)
 	if (data.result_filename != "unknown" && data.result_filename != null){
@@ -304,7 +304,7 @@ async function openResultImage(){
 }
 
 async function setDefaultSettings(){
-	const response = await fetch("/api/update_settings", {
+	const response = await fetch("/api/settings/update_settings", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"

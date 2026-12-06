@@ -13,6 +13,7 @@ from src.database.DefaultSettings import DefaultSettings
 from src.database.Records import RecordType, RecordData, RecordDataDTO
 
 from src.misc_files import get_metadata_from_file
+from src.misc import check_gps_range
 
 ### ATHLETES:
 
@@ -173,6 +174,28 @@ def get_activities_by_(
 				Activity.datetime >= date_min, Activity.datetime < date_max)
 	activities = db.session.execute(query.order_by(Activity.datetime)).scalars().all()
 	return [ActivityDTO(activity) for activity in activities]
+
+def get_activities_from_query(data, consider_gps):
+	# get activity from api request json data
+	athlete_ids = data.get("athlete_ids", "")
+	type_ids = data.get("type_ids", "")
+	date_min = data.get("date_min", "")
+	date_max = data.get("date_max", "")
+	use_unkown_date = data.get("use_unkown_date", "")
+
+	activities = get_activities_by_(athlete_ids=athlete_ids, activitytype_ids=type_ids, date_min=date_min, date_max=date_max, use_unkown_date=use_unkown_date)
+
+	if consider_gps:
+		ref_lat = float(data.get("lat", ""))
+		ref_lon = float(data.get("lon", ""))
+		ref_range = float(data.get("range", ""))
+		relevant_activities = []
+		for activity in activities:
+			if check_gps_range(activity.start_latitude, activity.start_longitude, ref_lat, ref_lon, ref_range):
+				relevant_activities.append(activity)
+	else:
+		relevant_activities = activities
+	return relevant_activities
 
 def delete_activities(activity_ids:list[int]) -> None:
 	# find activities:

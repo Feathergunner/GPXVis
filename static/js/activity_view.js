@@ -60,7 +60,7 @@ function get_next_activity(){
 }
 
 async function getActivityData(){
-	const response = await fetch("/api/get_activity_and_records_by_activity_id", {
+	const response = await fetch("/api/database/get_activity_and_records_by_activity_id", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"
