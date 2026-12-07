@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "components/filename_and_startbutton.html" import filename_and_startbutton %}
 {% from "components/activity_selection_table.html" import activity_selection_table %}
+{% from "components/select_plotparams.html" import select_plotparams %}
 
 {% block title %}Statistics{% endblock %}
 
@@ -8,7 +9,7 @@
     <h1>Statistics and plots</h1>
     {% include "components/query_selection_activity.html" %}
     {{ activity_selection_table("false", "true", "true") }}
-    {% include "components/select_plotparams.html" %}
+    {{ select_plotparams({"true", "Split", axisspecs}) }}
     {{ filename_and_startbutton("Create statistics plot", "runDataPlotter()") }}
     {% include "components/progressbar.html" %}
 

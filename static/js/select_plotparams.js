@@ -4,10 +4,22 @@ let dimY = null;
 let axisDimSelectionParent = null
 
 function createDimSelectionForm(axis){
-	axisDimSelectionParent = document.getElementById("divAxis_"+axis);
-	// Clear existing selection content:
-	axisDimSelectionParent.innerHTML = "";
+	axesSelectionParent = document.getElementById("divAxes");
 
+	//<div id="divAxis_c" class="panel floating"></div>
+	axisDimSelectionParent = document.getElementById("divAxis_"+axis);
+	if (axisDimSelectionParent){
+		// Clear existing selection content:
+		axisDimSelectionParent.innerHTML = "";
+	} else {
+		// create new panel:
+		axisDimSelectionParent = document.createElement("div");
+		axisDimSelectionParent.classList.add("panel");
+		axisDimSelectionParent.classList.add("floating");
+		axisDimSelectionParent.id = "divAxis_"+axis;
+		axesSelectionParent.appendChild(axisDimSelectionParent)
+	}
+	
 	let axisOptionsLineplot = Object.values(axisspecs).filter(element => element.spacial_cont === true);
 	let axisOptionsScatterplot = Object.values(axisspecs).filter(element => element.spacial_cat === true);
 	let axisOptionsColor = null;
@@ -71,7 +83,7 @@ function createDimSelectionForm(axis){
 	}
 	if (axisOptionSplit.length > 0){
 		label = document.createElement("h4");
-		label.textContent = "Split-wise aggregated data:";
+		label.textContent = splitlabel+"-wise aggregated data:";
 		newForm.appendChild(label);
 		axisOptionSplit.forEach(dimOption =>{
 			createAxisOptionElements(dimOption, axis, newForm);
@@ -125,8 +137,10 @@ function updatePlotType(){
 }
 
 function updateDimSelectionForms(){
-	createDimSelectionForm("x");
-	createDimSelectionForm("y");
+	if (show_xy == true){
+		createDimSelectionForm("x");
+		createDimSelectionForm("y");
+	}
 	createDimSelectionForm("c");
 }
 

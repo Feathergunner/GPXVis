@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/filename_and_startbutton.html" import filename_and_startbutton %}
+{% from "components/select_plotparams.html" import select_plotparams %}
 
 {% block title %}Records{% endblock %}
 {% block content %}
@@ -20,7 +21,7 @@
 	</div>
 </div>
 
-{% include "components/select_plotparams.html" %}
+{{ select_plotparams("true", "Record", axisspecs) }}
 {{ filename_and_startbutton("Create record statistics plot", "runDataPlotterRecords()") }}
 {% include "components/progressbar.html" %}
 
