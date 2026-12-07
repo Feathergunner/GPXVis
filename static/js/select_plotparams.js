@@ -98,7 +98,6 @@ function createDimSelectionForm(axis){
 }
 
 function createAxisOptionElements(dimOption, axis, htmlParent){
-	//console.log(dimOption)
 	const optionRadio = document.createElement("input");
 	optionRadio.id = "radio_key_"+axis+"_"+dimOption.id;
 	optionRadio.type = "radio";
@@ -133,18 +132,11 @@ function updateDimSelectionForms(){
 
 // Initialize the page
 document.addEventListener("DOMContentLoaded", function() {
-	/*
 	// Register event listeners
-	plotTypeSelect = document.getElementById("select_plottype");
-	plotTypeSelect.addEventListener("change", updatePlotType);
-	*/
-	//console.log(axisspecs);
-
 	plotTypeSelect = document.getElementById("select_plottype");
 	// initialize page:
 	updatePlotType();
 });
-
 
 document.addEventListener("change", function(event) {
 	if (event.target.id == "select_plottype"){

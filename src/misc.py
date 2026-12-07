@@ -7,7 +7,6 @@ from datetime import timedelta, datetime, date
 import math
 import re
 import gpxpy
-from numpy.core import numeric
 
 from src.misc_geometry import get_latlon_vector_length
 

@@ -36,9 +36,6 @@ class AppInputManagerRouteMap(AppInputManager):
 	def __init__(self):
 		super().__init__("AppInputManagerRouteMap",3)
 		self.map_detail_level:int|None = None
-		#self.ref_lat = None
-		#self.ref_lon = None
-
 	def __str__(self):
 		retstr = super().__str__()
 		retstr += "Map zoom level: "+str(self.map_detail_level)+"\n"

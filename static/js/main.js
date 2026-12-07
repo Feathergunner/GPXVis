@@ -319,15 +319,10 @@ async function setDefaultSettings(){
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-	//const mapdiv = document.getElementById("map");
-	//if (mapdiv) {
-	//	initializeMap()
-	//}
 	const date_range_max_selector = document.getElementById("inputDateMax");
 	if (date_range_max_selector) {
 		var maxDate = new Date();
 		maxDate.setDate(maxDate.getDate() + 1);
-		//date_range_max_selector.value = new Date().toISOString().slice(0, 10);
 		date_range_max_selector.value = maxDate.toISOString().slice(0, 10);
 	}
 });
