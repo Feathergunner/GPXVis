@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-import string
 
 import os
-import datetime
 import gpxpy
 
 from src.SubTask import SubTask
@@ -135,6 +134,7 @@ class RecordUpdater(SubTask):
 					reached_end = False
 					current_record_time = total_time_at_position[current_ends_pos[t_i]]-total_time_at_position[current_start_pos]
 					if best_times[t_i] is None or current_record_time < best_times[t_i]:
+						best_times[t_i] = current_record_time
 						best_times_start_id[t_i] = current_start_pos
 						best_times_end_id[t_i] = current_ends_pos[t_i]
 
@@ -175,7 +175,6 @@ class ActivityUploader(SubTask):
 
 	def upload_activities(self) -> None:
 		with self.app.app_context():
-			#new_activities_ids = []
 			for gpxfile in self.files:
 				# parse gpx file:
 				gpxdata = gpxpy.parse(gpxfile)
@@ -191,7 +190,8 @@ class ActivityUploader(SubTask):
 				new_filename = str(self.athlete_id)+"_"+metadata.activitytype_name+"_"+str(metadata.datetime)+".gpx"
 				target_filepath = os.path.join(GPX_DIR, new_filename)
 				gpxfile.seek(0)
-				gpxfile.save(target_filepath)
+				with open(target_filepath, "wb") as target_file:
+					target_file.write(gpxfile.read())
 	
 				# Add data to database:
 				new_activity = DBH.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)

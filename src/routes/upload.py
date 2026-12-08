@@ -1,12 +1,17 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-from flask import Blueprint, render_template
+from flask import Blueprint, current_app, render_template, request, jsonify
+from io import BytesIO
+import threading
 
 from src.database import DatabaseHandler as DBH
 from src import ActivityUploader as AU
 
 bp_upload = Blueprint("upload", __name__)
+
+global current_job
+current_job = None
 
 @bp_upload.route("/upload")
 def upload():
@@ -28,13 +33,15 @@ def add_athlete():
 
 @bp_upload.route("/api/upload/uploadGPX", methods=["POST"])
 def upload_gpx():
-	files = request.files.getlist("files")
+	global current_job
+	files = [BytesIO(upload.read()) for upload in request.files.getlist("files")]
 	athlete_id = int(request.form["athlete_id"])
 
+	app = current_app._get_current_object()
 	au = AU.ActivityUploader(files, athlete_id, app)
 	current_job = au
 	current_job.start_progress()
-	thread = threading.Thread(target=au.upload_activities())
+	thread = threading.Thread(target=au.upload_activities)
 	thread.start()
 	return jsonify({
 		"current_task": "UploadActivities",
