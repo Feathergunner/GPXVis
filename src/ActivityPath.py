@@ -202,20 +202,22 @@ class Split():
 		else:
 			return 0
 
-def construct_pathnodes(gpxdata, start_gpx_index:int=0) -> list[ActivityNode]:
+def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0, start_gpx_index:int=0) -> list[ActivityNode]:
 	# constructs a list of ActivityNodes from parsed gpx file
 	# gpxdata: data as returned by gpxpy.parse(), i.e.
 	#	gpxdata = gpxpy.parse(open(self.activity.filepath, 'r'))
 	# start_index: first valid datapoint in first segment of first track in gpxdata
 	predecessor = None
 	nodelist = []
-	for track in gpxdata.tracks:
+	for track in gpxdata.tracks[start_gpx_track:]:
 		for s_i in range(len(track.segments)):
-			segment = track.segments[s_i]
-			if (s_i == 0):
+			if s_i < start_gpx_segment:
+				continue
+			elif (s_i == start_gpx_segment):
 				start_index = start_gpx_index
 			else:
 				start_index = 0
+			segment = track.segments[s_i]
 			for p_i in range(start_index, len(segment.points)):
 				new_node = ActivityNode(segment.points[p_i], predecessor)
 				if new_node.is_valid():

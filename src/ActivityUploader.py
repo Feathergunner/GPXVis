@@ -20,49 +20,64 @@ class ActivityMetadata():
 	'''
 	def __init__(self, gpxdata):
 		# basic metadata:
+		self.date = None
 		self.datetime = None
 		self.activitytype_name = "unknown"
 		self.name = ""
 		# first datapoint:
 		self.start_latitude = None
 		self.start_longitude = None
+		self.start_track = 0
+		self.start_segment = 0
 		self.start_index = 0
 		# aggregated data:
 		self.duration_total = 0
 		self.distance_total = 0
 		self.elevation_gain = 0
 
+		self.is_valid = False
 		self._get_gpx_metadata(gpxdata)
+
+	def _validate_gpxdata(self, gpxdata) -> None:
+		"""Find the first timestamped track point with a usable position."""
+		for track_index, track in enumerate(gpxdata.tracks):
+			for segment_index, segment in enumerate(track.segments):
+				for point_index, point in enumerate(segment.points):
+					if (point.latitude is not None and point.longitude is not None
+							and (point.latitude != 0 or point.longitude != 0)
+							and point.time is not None):
+						self.start_latitude = point.latitude
+						self.start_longitude = point.longitude
+						# start_gpx_index only describes the first segment of the first track.
+						self.start_track = track_index
+						self.start_segment = segment_index
+						self.start_index = point_index
+						self.is_valid = True
+						return
+		return
 
 	def _get_gpx_metadata(self, gpxdata) -> None:
 		'''
 		gpxdata: as returned by gpxpy.parse
 	
 		Reads header of gpxdata and sets basic metadata in self.agraph,
-		and finds first valid coordinate (i.e. coordinate that isn't near (0,0))
+		and finds first valid coordinate (i.e. coordinate that isn't near (0,0) and has a timestamp)
 		'''
+		self._validate_gpxdata(gpxdata)
+		if not self.is_valid:
+			return
+
 		# get datetime of activity:
 		if gpxdata.time is not None:
 			self.date = gpxdata.time.date().isoformat()
 			self.datetime = gpxdata.time.isoformat()
-		# get id of activity type:
-		if gpxdata.tracks[0].type is not None:
-			# get name of activity type:
+
+		# get name of activity type:
+		if gpxdata.tracks and gpxdata.tracks[0].type is not None:
 			self.activitytype_name = gpxdata.tracks[0].type
 		# get name of activity:
-		if gpxdata.tracks[0].name is not None:
+		if gpxdata.tracks and gpxdata.tracks[0].name is not None:
 			self.name = gpxdata.tracks[0].name
-	
-		# ensure coordinates are not (0,0).
-		# This happens sometimes as default values, but since the position is in the middle of the ocean,
-		# we can always dismiss the datapoint in this case.
-		# The first datapoint outside of the square (+/- 1, +/-1) is used as the start of the activity.
-		i = 0
-		while abs(gpxdata.tracks[0].segments[0].points[i].latitude) < 1 and abs(gpxdata.tracks[0].segments[0].points[i].longitude) < 1:
-			i += 1
-		self.start_latitude = gpxdata.tracks[0].segments[0].points[i].latitude
-		self.start_longitude = gpxdata.tracks[0].segments[0].points[i].longitude
-		self.start_index = i
 
 	def add_aggregated_statistics(self, duration_total, distance_total, elevation_gain):
 		self.duration_total = duration_total
@@ -182,6 +197,10 @@ class ActivityUploader(SubTask):
 				# parse gpx file:
 				gpxdata = gpxpy.parse(gpxfile)
 				metadata = ActivityMetadata(gpxdata)
+				if not metadata.is_valid:
+					print("Skipping GPX upload: incomplete/invalid GPS data")
+					self.progress += 2
+					continue
 				nodelist = AP.construct_pathnodes(gpxdata, metadata.start_index)
 				fullsplit = AP.Split(nodelist)
 				duration_total = fullsplit.time_delta
