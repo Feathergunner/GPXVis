@@ -199,11 +199,11 @@ def get_activities_from_query(data, consider_gps):
 
 def delete_activities(activity_ids:list[int]) -> None:
 	# find activities:
-	activities_to_delete = db.session.execute(db.select(Activity).where(Activity.id.in_(activity_ids)))
+	activities_to_delete = db.session.execute(db.select(Activity).where(Activity.id.in_(activity_ids))).scalars()
 	for activity in activities_to_delete:
 		db.session.delete(activity)
 	# find corresponding recorddata:
-	recorddata_to_delete = db.session.execute(db.select(RecordData).where(RecordData.activity_id.in_(activity_ids)))
+	recorddata_to_delete = db.session.execute(db.select(RecordData).where(RecordData.activity_id.in_(activity_ids))).scalars()
 	for record in recorddata_to_delete:
 		db.session.delete(record)
 	db.session.commit()
