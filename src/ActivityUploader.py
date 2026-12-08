@@ -81,7 +81,7 @@ def check_for_missing_records(activity:Activity.ActivityDTO) -> list:
 	existing_recordtype_ids = [record.recordtype_id for record in DBH.get_recorddata_by_([activity.id])]
 	missing_recordtypes = []
 	for recordtype in relevant_recordtypes:
-		if recordtype.id not in existing_recordtype_ids and recordtype.distance*1000<activity.distance:
+		if recordtype.id not in existing_recordtype_ids and recordtype.distance*1000 < activity.distance+1e-3:
 			# recordtype is truly missing:
 			missing_recordtypes.append(recordtype)
 	return missing_recordtypes
@@ -108,12 +108,15 @@ class RecordUpdater(SubTask):
 		'''
 		# init helper datastructure:
 		n_types = len(self.missing_recordtypes)
+		if n_types == 0:
+			# no recorddata to create:
+			return []
 		n_edges = len(self.nodelist)-1
 		total_distance_at_position = [0]+[-1 for _ in range(n_edges)]
 		total_time_at_position = [0]+[-1 for _ in range(n_edges)]
 		for e_i in range(n_edges):
-			total_distance_at_position[e_i+1] = total_distance_at_position[e_i]+self.nodelist[e_i].length
-			total_time_at_position[e_i+1] = total_time_at_position[e_i]+self.nodelist[e_i].delta_time
+			total_distance_at_position[e_i+1] = total_distance_at_position[e_i]+self.nodelist[e_i+1].length
+			total_time_at_position[e_i+1] = total_time_at_position[e_i]+self.nodelist[e_i+1].time_delta
 		current_ends_pos = [0 for _ in  range(n_types)]
 		best_times:list[int|None] = [None for _ in range(n_types)]
 		best_times_start_id:list[int|None]  = [None for _ in range(n_types)]
@@ -128,15 +131,15 @@ class RecordUpdater(SubTask):
 			for t_i in range(n_types):
 				while current_ends_pos[t_i]<n_edges+1 and  total_distance_at_position[current_ends_pos[t_i]]-total_distance_at_position[current_start_pos] < self.missing_recordtypes[t_i].distance*1000:
 					current_ends_pos[t_i] += 1
-				if current_ends_pos[t_i] >= n_edges:
+				if current_ends_pos[t_i] > n_edges:
 					continue
 				else:
 					reached_end = False
 					current_record_time = total_time_at_position[current_ends_pos[t_i]]-total_time_at_position[current_start_pos]
 					if best_times[t_i] is None or current_record_time < best_times[t_i]:
 						best_times[t_i] = current_record_time
-						best_times_start_id[t_i] = current_start_pos
-						best_times_end_id[t_i] = current_ends_pos[t_i]
+						best_times_start_id[t_i] = current_start_pos+1
+						best_times_end_id[t_i] = current_ends_pos[t_i]+1
 
 		assert all([best_times_end_id[i] is not None for i in range(n_types)])
 		assert all([isinstance(best_times_end_id[i], int) for i in range(n_types)])
@@ -148,8 +151,8 @@ class RecordUpdater(SubTask):
 		elevation_deltas = [0 for _ in range(n_types)]
 		for t_i in range(n_types):
 			for e_i in range(best_times_start_id[t_i], best_times_end_id[t_i]):
-				elevation_gains[t_i] += max(0, self.nodelist[e_i].delta_elevation)
-				elevation_deltas[t_i] += self.nodelist[e_i].delta_elevation
+				elevation_gains[t_i] += max(0, self.nodelist[e_i].elevation_delta)
+				elevation_deltas[t_i] += self.nodelist[e_i].elevation_delta
 
 		# create recorddata objects:
 		recorddata = []
@@ -159,8 +162,8 @@ class RecordUpdater(SubTask):
 				athlete_id		= self.activity.athlete_id,
 				activity_id		= self.activity.id,
 				time			= best_times[t_i],
-				starttime		= best_times_start[t_i].total_seconds(),
-				endtime			= best_times[t_i]+best_times_start[t_i].total_seconds(),
+				starttime		= best_times_start[t_i],
+				endtime			= best_times[t_i]+best_times_start[t_i],
 				elevation_gain	= elevation_gains[t_i],
 				elevation_delta	= elevation_deltas[t_i]))
 		return recorddata
@@ -210,8 +213,6 @@ class ActivityUploader(SubTask):
 				# create preview image:
 				## todo
 				self.progress += 1
-				
-				#new_activities_ids.append(new_activity_id)
 
 		self.finish_progress()
 
