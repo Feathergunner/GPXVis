@@ -6,6 +6,7 @@ import gpxpy
 
 from src.SubTask import SubTask
 from src import ActivityPath as AP
+from src.plotting import ActivityPlotter as Plotter
 from src.database import DatabaseHandler as DBH
 from src.database import Activity, Records
 from src.database.DBinit import db
@@ -230,7 +231,18 @@ class ActivityUploader(SubTask):
 				db.session.commit()
 	
 				# create preview image:
-				## todo
+				pl_activitiy = Plotter.Activity(new_activity, nodelist)
+				mso = Plotter.MapSpecificationObject(detaillevel=10, name_base="preview", outputfolder="previews")
+				plotter = Plotter.ActivityMapPlotter([pl_activitiy], mso)
+				previewimagepath = plotter.plot_routes()
+				# add filepath to database object:
+
+				db_activity = db.session.execute(db.select(Activity.Activity).where(Activity.Activity.id == new_activity.id)).scalar_one_or_none()
+				if db_activity is None:
+					raise Exception("Error: couldn't find newly added activity in database")
+				
+				db_activity.imagepath_preview = previewimagepath
+				db.session.commit()
 				self.progress += 1
 
 		self.finish_progress()

@@ -17,9 +17,9 @@ from src import OSMMapDownloader as osmmd
 
 from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value
 
-from src.plotting import ColorManager as CM
+from src.plotting import AxisSpecs, ColorManager as CM
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
+from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
 
 def fig2img(fig):
 	"""
@@ -42,7 +42,8 @@ class PlotSpecificationObject():
 			split_size:int=1000,
 			records_highlight:bool=False,
 			records_only:bool=False,
-			name_base:str=""):
+			name_base:str="",
+			outputfolder:str|None=None):
 		# attribute that defines the color of the plot:
 		self.key_color = key_color
 
@@ -59,6 +60,11 @@ class PlotSpecificationObject():
 		# if records_only == True, only record segments are plotted
 
 		self.name_base = name_base
+		if outputfolder is None:
+			self.outputfolder = OUTPUT_BASE
+		else:
+			self.outputfolder = outputfolder
+
 
 	def __str__(self):
 		return "PlotSpecificationObject: c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
@@ -75,8 +81,9 @@ class GraphSpecificationObject(PlotSpecificationObject):
 			split_aggregates:bool=False,
 			records_highlight:bool=False,
 			records_only:bool=False,
-			name_base:str="graph"):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
+			name_base:str="graph",
+			outputfolder:str|None=None):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder)
 		self.key_x = key_x
 		self.key_y = key_y
 		
@@ -114,8 +121,9 @@ class MapSpecificationObject(PlotSpecificationObject):
 			split_size:int=1000,
 			records_highlight:bool=False,
 			records_only:bool=False,
-			name_base:str="map"):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base)
+			name_base:str="map",
+			outputfolder:str|None=None):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder)
 		# map parameters:
 		self.detaillevel = detaillevel
 		self.add_border = True
@@ -250,7 +258,7 @@ class Activity():
 		else:
 			return None
 
-	def _get_data(self, key, split:AP.Split|None=None, node:AP.PathNode|None=None):
+	def _get_data(self, key:AS.AxisSpecs, split:AP.Split|None=None, node:AP.PathNode|None=None):
 		'''
 		get single datapoint based on key
 		'''
@@ -422,12 +430,11 @@ class ActivityPlotter(SubTask):
 		cbar.set_ticks(color_ticks)
 		cbar.set_ticklabels(color_tick_labels)
 
-	def _save_image_and_finish(self, result_filename:str, subfolder_name:str, _pad_inches:float, _dpi:int) -> str:
+	def _save_image_and_finish(self, result_filename:str, outputfolder:str, _pad_inches:float, _dpi:int) -> str:
 		if self.figure is None:
 			raise Exception("Error! No figure defined.")
 		# save plot:
-		outputfolder = os.path.join("output", subfolder_name)
-		ensure_dir_exists(outputfolder)
+		#ensure_dir_exists(path)
 		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
 		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=_pad_inches, dpi=_dpi)
 		plt.close('all')
@@ -562,7 +569,8 @@ class ActivityDataPlotter(ActivityPlotter):
 			self._add_legend(self.gso)
 
 		result_filename = self._construct_plotname(filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_GRAPHS, _pad_inches=0.2, _dpi=PLOT_DPI)
+		outputfolder = os.path.join(self.gso.outputfolder, SUBFOLDER_GRAPHS)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
 		return outputpath
 
 class ActivityMapPlotter(ActivityPlotter):
@@ -576,11 +584,13 @@ class ActivityMapPlotter(ActivityPlotter):
 		'''
 		Computes all stats required for plotting the gpx data onto a map.
 		'''
+		if len(self.activities) == 0:
+			raise Exception("Error: no activities!")
 		latitude_min:float|None = None
 		latitude_max:float|None = None
 		longitude_min:float|None = None
 		longitude_max:float|None = None
-		# get min/max lon/lat from all nodes:
+		# get min/max lon/lat from all activities:
 		for activity in self.activities:
 			activity.init_gps_range()
 			if latitude_min is None or latitude_min > activity.latitude_min:
@@ -600,6 +610,10 @@ class ActivityMapPlotter(ActivityPlotter):
 		'''
 		# prepare stats:
 		self._construct_gps_stats()
+
+		if not (isinstance(self.mso.latitude_min, float) and isinstance(self.mso.latitude_max, float) and isinstance(self.mso.longitude_min, float) and isinstance(self.mso.longitude_max, float)):
+			raise Exception("Error: MapSpecificationObject not fully initialized!")
+
 		# get map:
 		mapdownloader = osmmd.OSMMapDownloader(self.mso.latitude_min, self.mso.latitude_max, self.mso.longitude_min, self.mso.longitude_max, zoom=self.mso.detaillevel, add_border=self.mso.add_border)
 		self.add_task_child(mapdownloader)
@@ -672,7 +686,8 @@ class ActivityMapPlotter(ActivityPlotter):
 		plt.axis('off')
 
 		result_filename = self._construct_plotname(self.mso, filename_prefix)
-		outputpath = self._save_image_and_finish(result_filename, SUBFOLDER_MAPS, _pad_inches=0.0, _dpi=MAP_DPI)
+		outputfolder = os.path.join(self.mso.outputfolder, SUBFOLDER_MAPS)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.0, _dpi=MAP_DPI)
 		return outputpath
 
 	def animate_routes(self,
@@ -699,7 +714,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		self._construct_routepoints()
 
 		# init filename, required as target for ffmpeg output stream: 
-		outputfolder = os.path.join("output", SUBFOLDER_ANIMATIONS)
+		outputfolder = os.path.join(self.mso.outputfolder, SUBFOLDER_ANIMATIONS)
 		ensure_dir_exists(outputfolder)
 		result_filename = self._construct_plotname(self.mso, filename_prefix)
 		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename, "mp4")+".mp4")
