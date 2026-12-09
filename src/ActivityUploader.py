@@ -145,7 +145,7 @@ class RecordUpdater(SubTask):
 			reached_end = True
 			current_start_pos += 1
 			for t_i in range(n_types):
-				while current_ends_pos[t_i]<n_edges+1 and  total_distance_at_position[current_ends_pos[t_i]]-total_distance_at_position[current_start_pos] < self.missing_recordtypes[t_i].distance*1000:
+				while current_ends_pos[t_i]<n_edges+1 and total_distance_at_position[current_ends_pos[t_i]]-total_distance_at_position[current_start_pos] < self.missing_recordtypes[t_i].distance*1000:
 					current_ends_pos[t_i] += 1
 				if current_ends_pos[t_i] > n_edges:
 					continue
@@ -154,11 +154,8 @@ class RecordUpdater(SubTask):
 					current_record_time = total_time_at_position[current_ends_pos[t_i]]-total_time_at_position[current_start_pos]
 					if best_times[t_i] is None or current_record_time < best_times[t_i]:
 						best_times[t_i] = current_record_time
-						best_times_start_id[t_i] = current_start_pos+1
-						best_times_end_id[t_i] = current_ends_pos[t_i]+1
-
-		assert all([best_times_end_id[i] is not None for i in range(n_types)])
-		assert all([isinstance(best_times_end_id[i], int) for i in range(n_types)])
+						best_times_start_id[t_i] = current_start_pos
+						best_times_end_id[t_i] = current_ends_pos[t_i]
 		
 		# get exact time and elevation data:
 		best_times_start = [total_time_at_position[best_times_start_id[t_i]] for t_i in range(n_types)]
@@ -232,7 +229,7 @@ class ActivityUploader(SubTask):
 	
 				# create preview image:
 				pl_activitiy = Plotter.Activity(new_activity, nodelist)
-				mso = Plotter.MapSpecificationObject(detaillevel=14, name_base="preview_"+str(new_activity.id), outputfolder="previews", dpi=200)
+				mso = Plotter.MapSpecificationObject(detaillevel=14, name_base="preview_"+str(new_activity.id), outputfolder=os.path.join(GPX_DIR,"previews"), dpi=200)
 				plotter = Plotter.ActivityMapPlotter([pl_activitiy], mso)
 				previewimagepath = plotter.plot_routes()
 				# add filepath to database object:
