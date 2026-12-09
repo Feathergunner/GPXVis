@@ -123,7 +123,20 @@ function updateActivity(data){
 		tableRecords.appendChild(tr);
 	});
 
-	// add preview image:
+	// Show the preview associated with this activity, if one is available.
+	const previewContainer = document.getElementById("activityPreviewImageContainer");
+	previewContainer.replaceChildren();
+	if (activityData["imagepath_preview"]){
+		const image = document.createElement("img");
+		image.alt = "Activity preview map";
+		image.src = `/api/database/activity/${encodeURIComponent(activityData["id"])}/preview_image`;
+		image.addEventListener("error", () => {
+			previewContainer.textContent = "no preview image";
+		}, { once: true });
+		previewContainer.appendChild(image);
+	} else {
+		previewContainer.textContent = "no preview image";
+	}
 }
 
 document.addEventListener("DOMContentLoaded", () => {

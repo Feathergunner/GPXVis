@@ -1,9 +1,12 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-from flask import Blueprint, render_template, request, jsonify
+from flask import Blueprint, render_template, request, jsonify, abort, send_file
+import os
 
 from src.database import DatabaseHandler as DBH
+from src.database.Activity import Activity
+from src.database.DBinit import db
 
 bp_database = Blueprint("database", __name__)
 
@@ -81,6 +84,17 @@ def get_activity_and_records_by_activity_id():
 	activity = DBH.get_activities_by_ids([requested_id])[0]
 	records = [record.to_dict() for record in DBH.get_recorddata_by_(activity_ids=[activity.id])]
 	return jsonify({"activity" : activity.to_dict(), "records" : records})
+
+@bp_database.route("/api/database/activity/<int:activity_id>/preview_image")
+def get_activity_preview_image(activity_id):
+	activity = db.session.get(Activity, activity_id)
+	if activity is None or not activity.imagepath_preview:
+		abort(404)
+
+	image_path = os.path.realpath(activity.imagepath_preview)
+	if not os.path.isfile(image_path):
+		abort(404)
+	return send_file(image_path)
 
 @bp_database.route("/api/database//get_activities_at_coordinate", methods=["POST"])
 def get_activities_at_coordinate():
