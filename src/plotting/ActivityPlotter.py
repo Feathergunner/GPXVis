@@ -30,7 +30,6 @@ def fig2img(fig):
 	img = Image.open(buf)
 	return img
 
-
 class PlotSpecificationObject():
 	'''
 	Base clsas for PlotSpecificationObject and MapSpecificationObject
@@ -181,6 +180,18 @@ class MapSpecificationObject(PlotSpecificationObject):
 		self.tile_x_range = self.tile_x_max - self.tile_x_min
 		self.tile_y_range = self.tile_y_max - self.tile_y_min
 
+
+def get_point_on_map(lat:float, lon:float, mso:MapSpecificationObject) -> tuple:
+	# Given map specification, compute pixel offset of lat/lon coordinate:
+	# compute distance in full tiles from (0,0) on image:
+	relx = (lon-mso.longitude_mintile)/mso.tile_longitude_range
+	rely = ((lat-mso.latitude_mintile)/mso.tile_latitude_range)-1
+	# compute absolute pixel distances, consider 1-tile-border:
+	x = relx*(osmmd.MAP_DIM_TILE*mso.tile_x_range)
+	y = rely*(osmmd.MAP_DIM_TILE*mso.tile_y_range)
+	return (x, y)
+
+
 class Activity():
 	'''
 	This class contains all relevant data about a single activity:
@@ -286,20 +297,13 @@ class Activity():
 		'''	
 		constructs (x,y)-coords from a node's gps-datapoint, ready for lineplot
 		'''
-		x = None
-		y = None
 		if not node.is_valid():
-			#raise Exception("Error! Node not valid!")
-			return (x,y)
+			raise Exception("Error: node not valid!")
 
-		# compute pixel offsets:
-		# compute distance in full tiles from (0,0) on image:
-		relx = (node.longitude-mso.longitude_mintile)/mso.tile_longitude_range
-		rely = ((node.latitude-mso.latitude_mintile)/mso.tile_latitude_range)-1
-		# compute absolute pixel distances, consider 1-tile-border:
-		x = relx*(osmmd.MAP_DIM_TILE*mso.tile_x_range)
-		y = rely*(osmmd.MAP_DIM_TILE*mso.tile_y_range)
-		return (x, y)
+		assert node.latitude is not None
+		assert node.longitude is not None
+
+		return get_point_on_map(node.latitude, node.longitude, mso)
 
 	def construct_plotpoints(self, gso:GraphSpecificationObject, cm:CM.ColorManager):
 		# given GraphSpecificationObject and ColorManager, construct x, y and colors for plotting
@@ -682,6 +686,17 @@ class ActivityMapPlotter(ActivityPlotter):
 
 		if self.add_legend:
 			self._add_legend(self.mso)
+
+		if self.mso.add_border:
+			# reduce margin to fixed size in all directions:
+			(x_a, y_a) = get_point_on_map(self.mso.latitude_min, self.mso.longitude_max, self.mso)
+			(x_b, y_b) = get_point_on_map(self.mso.latitude_max, self.mso.longitude_min, self.mso)
+			x_min = int(min(x_a, x_b) - self.mso.dpi)
+			x_max = int(max(x_a, x_b) + self.mso.dpi)
+			y_min = int(min(y_a, y_b) - self.mso.dpi)
+			y_max = int(max(y_a, y_b) + self.mso.dpi)
+			self.axes.set_xlim(x_min, x_max)
+			self.axes.set_ylim(y_max, y_min)
 
 		plt.tight_layout()
 		plt.axis('off')
