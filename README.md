@@ -67,8 +67,8 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
 ## Future Features / ToDos
 ### UI & Plots:
 - [ ] Improve maps:
-  - [ ] Make map margin (around plotted route) equal in all directions.
   - [ ] Labels for maps.
+  - [x] Make map margin (around plotted route) equal in all directions.
 - [ ] Improve plots:
   - [ ] Improve design:
     - [ ] meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
@@ -81,9 +81,9 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
 - [ ] Generate sharepic-style reviews of activities.
 - [ ] Progress bar for uploading activities.
 - [ ] Improve Activity Page:
-  - [ ] Preview image of activity on map (Generate preview image during GPX-file upload).
   - [ ] Directly plot tour animation from activity view.
   - [ ] Link from other pages to activity view wherever activities are listed.
+  - [x] Preview image of activity on map (Generate preview image during GPX-file upload).
 - [ ] Track personal records on activities:
   - [ ] Display segments on maps.
   - [x] Improve record list: restrict displayed records, enable sorting.
