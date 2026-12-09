@@ -1,60 +1,70 @@
 # GPX Visualiser
-Successor of https://github.com/Feathergunner/Activisualizer
 
-Visualizing data from gpx-files:
-- Plotting routes on maps: supports plotting multiple routes on a single map, and different colors for sets of routess.
-- Freely configurable plots of distance, height, elevation gain, slope, and (if timestamps are contained in gpx-files) time, speed, pace.
-- Animations of GPS-tracked activities.
+A local web app for exploring GPS activities stored in GPX files. GPX Visualiser is the successor to [Activisualizer](https://github.com/Feathergunner/Activisualizer).
+
+## What You Can Do
+
+- **Compare routes on maps:** display multiple activities together and color them by athlete or another set.
+- **Explore activity data:** build configurable plots for distance, elevation, elevation gain, slope, time, speed, and pace. Time-based metrics are available when GPX files include timestamps.
+- **Replay activities:** create animations from GPS-tracked routes.
 
 ## Examples
-### Animation of a Single Activity
-![example_animation](examples_and_screenshots/example_animation.gif "Animation")
 
-### Map of Multiple Activities
-Activities from two different athletes are displayed, one in red, the other in blue.
-![example_map](examples_and_screenshots/example_map.png "Map")
+### Animate an Activity
 
-### Plotting Activity Data
-For example: elevation profile, total elevation gain, or pace. The x- and y-axes can be specified individually.
-![example_profile_elevation](examples_and_screenshots/example_1_distance_elevation.png "Plot elevation profile")
-![example_elevation_gain](examples_and_screenshots/example_2_time_elevationgain.png "Plot elevation gain")
-![example_pace](examples_and_screenshots/example_3_distance_pace.png "Plot pace")
+![Animated GPS activity](examples_and_screenshots/example_animation.gif "Activity animation")
 
-## The User Interface
-All scripts can be used via a webinterface, with a local python-flask-server as backend.
-To visualize an activity, gpx-files have to be added to the database in the "Upload" tab:
-![screenshot_upload](examples_and_screenshots/screenshot_upload.png "Upload")
-In the "Database" tab, you can see all database-entries:
-![screenshot_database](examples_and_screenshots/screenshot_database.png "Database")
-To create a plot, a subset of activities can be selected. This is simply done via the UI by specifying an athlete, an activity-type (e.g. 'running', 'hiking' or 'cycling'), and a date-range.
-You also restrict the location of the activities, so you don't accidentally create a huge map that contains all of your hiking trips from all over the world (but if you really want to, you still can generate such a map).
-![screenshot_map](examples_and_screenshots/screenshot_maps.png "Map")
+### Compare Multiple Activities
 
-## How To Start
-1) Run `python App.py` to start a local flask server.
-2) Open `127.0.0.1:5000` in a webbrowser.
-3) Load your gpx-files (see instructions in webfrontend)
-4) Create plots from your data (see instructions in webfrontend)
+Routes from two athletes are shown in red and blue.
+
+![Map comparing activities](examples_and_screenshots/example_map.png "Multiple activity map")
+
+### Plot Activity Data
+
+Choose the attributes for the x- and y-axes to explore profiles, elevation gain, pace, and more.
+
+| Elevation profile | Elevation gain over time | Pace by distance |
+| --- | --- | --- |
+| ![Elevation by distance](examples_and_screenshots/example_1_distance_elevation.png "Elevation profile") | ![Elevation gain over time](examples_and_screenshots/example_2_time_elevationgain.png "Elevation gain") | ![Pace by distance](examples_and_screenshots/example_3_distance_pace.png "Pace plot") |
+
+## Using the Web Interface
+
+The app runs in a local browser, with a Python Flask server handling the backend. Add GPX files from the **Upload** tab, then browse the imported entries in **Database**.
+
+![Upload GPX files](examples_and_screenshots/screenshot_upload.png "Upload tab")
+
+![Browse the activity database](examples_and_screenshots/screenshot_database.png "Database tab")
+
+To create a plot, choose a subset of activities by athlete, activity type (such as running, hiking, or cycling), and date range. You can also limit the geographic area to keep a map focused; leave it unrestricted to include routes from anywhere.
+
+![Select activities and map options](examples_and_screenshots/screenshot_maps.png "Map options")
+
+## Getting Started
+
+1. Start the local server:
+
+   ```bash
+   python App.py
+   ```
+
+2. Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
+3. Upload GPX files from the web interface.
+4. Select activities and create plots or animations.
 
 ## Requirements
-python 3.10-ish with packages:
-- flask
-- flask_sqlalchemy
-- sqlalchemy
-- gpxpy
-- matplotlib
-- numpy
-- PIL
-- shutil
-- subprocess
-- threading
 
-and ffmpeg (to generate the animations).
+- Python 3.10 or later
+- Python packages: Flask, Flask-SQLAlchemy, SQLAlchemy, gpxpy, Matplotlib, NumPy, and Pillow (`PIL`)
+- `ffmpeg` for generating animations
+
+The app also uses Python standard-library modules including `shutil`, `subprocess`, and `threading`.
 
 ## Known Bugs
-- [ ] Recods parsing not always correct.
-- [ ] Colorbar in plots not always correct.
-- [ ] Progressbar not meaningful with new ActivityPlotter class
+
+- [ ] Record parsing is not always correct.
+- [ ] Plot colorbars are not always correct.
+- [ ] The progress bar is not meaningful with the newer `ActivityPlotter` class.
 
 ## Future Features / ToDos
 ### UI & Plots:
