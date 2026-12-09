@@ -4,8 +4,8 @@ A local web app for exploring GPS activities stored in GPX files. GPX Visualiser
 
 ## What You Can Do
 
-- **Compare routes on maps:** display multiple activities together and color them by athlete or another set.
-- **Explore activity data:** build configurable plots for distance, elevation, elevation gain, slope, time, speed, and pace. Time-based metrics are available when GPX files include timestamps.
+- **Compare routes on maps:** display multiple activities together on a map.
+- **Explore activity data:** build configurable plots from the activity-data for distance, elevation, elevation gain, slope, time, speed, and more.
 - **Replay activities:** create animations from GPS-tracked routes.
 
 ## Examples
@@ -36,7 +36,7 @@ The app runs in a local browser, with a Python Flask server handling the backend
 
 ![Browse the activity database](examples_and_screenshots/screenshot_database.png "Database tab")
 
-To create a plot, choose a subset of activities by athlete, activity type (such as running, hiking, or cycling), and date range. You can also limit the geographic area to keep a map focused; leave it unrestricted to include routes from anywhere.
+To create a plot, choose a subset of activities by athlete, activity type (such as running, hiking, or cycling), and date range. To keep the map focused, limit the geographic area of your activities.
 
 ![Select activities and map options](examples_and_screenshots/screenshot_maps.png "Map options")
 
@@ -58,13 +58,11 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
 - Python packages: Flask, Flask-SQLAlchemy, SQLAlchemy, gpxpy, Matplotlib, NumPy, and Pillow (`PIL`)
 - `ffmpeg` for generating animations
 
-The app also uses Python standard-library modules including `shutil`, `subprocess`, and `threading`.
-
 ## Known Bugs
 
 - [ ] Record parsing is not always correct.
 - [ ] Plot colorbars are not always correct.
-- [ ] The progress bar is not meaningful with the newer `ActivityPlotter` class.
+- [ ] The progress bar is not meaningful with the current `ActivityPlotter` class.
 
 ## Future Features / ToDos
 ### UI & Plots:
@@ -95,17 +93,17 @@ The app also uses Python standard-library modules including `shutil`, `subproces
 - [x] More options for creating animations (multiple activities at once, zoomed-in map).
 - [x] Improved progress bar (some processes need to provide more informations and stats).
 
-### Code & Functionalities:  
-- [ ] Improve and unify datastructures:
-  - [x] Unify plotting functionalities in a single class.
-  - [ ] Improve database integration and database code structure.
+### Code & Functionalities:
 - [ ] Track personal records on activities:
   - [x] On generic distances (e.g. 5km, 20km, 21.1km, 42.2km).
   - [ ] On custom segments (create segments from gpx-files).
   - [ ] Records w.r.t. elevation gain (e.g. fastest time for 100m of elevation, independent of distance)
   - [ ] Records considering the full activity: longest distance, most elevation gain, longest duration
-  - [ ] Parse activities for records during upload to database.
+  - [x] Parse activities for records during upload to database.
 - [ ] Build a package with a straightforward-to-use installer.
-- [ ] Support for more gpx-annotations (heartrate, cadence).
+- [x] Support for more gpx-annotations (heartrate, cadence).
+- [x] Improve and unify datastructures:
+  - [x] Unify plotting functionalities in a single class.
+  - [x] Improve database integration and database code structure.
 - [x] Database version tracking, to allow future database extensions.
 - [x] QOL features: default parameters.
