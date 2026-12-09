@@ -4,7 +4,6 @@
 import io
 import os
 import subprocess
-from typing import assert_type
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
@@ -17,7 +16,7 @@ from src import OSMMapDownloader as osmmd
 
 from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value
 
-from src.plotting import AxisSpecs, ColorManager as CM
+from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
 from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
 
@@ -43,7 +42,8 @@ class PlotSpecificationObject():
 			records_highlight:bool=False,
 			records_only:bool=False,
 			name_base:str="",
-			outputfolder:str|None=None):
+			outputfolder:str|None=None,
+			dpi:int=100):
 		# attribute that defines the color of the plot:
 		self.key_color = key_color
 
@@ -58,13 +58,12 @@ class PlotSpecificationObject():
 		# if records_highlight == True, record segments are highlighted in the plot
 		self.records_only = records_only
 		# if records_only == True, only record segments are plotted
-
 		self.name_base = name_base
 		if outputfolder is None:
 			self.outputfolder = OUTPUT_BASE
 		else:
 			self.outputfolder = outputfolder
-
+		self.dpi = dpi
 
 	def __str__(self):
 		return "PlotSpecificationObject: c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
@@ -82,8 +81,9 @@ class GraphSpecificationObject(PlotSpecificationObject):
 			records_highlight:bool=False,
 			records_only:bool=False,
 			name_base:str="graph",
-			outputfolder:str|None=None):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder)
+			outputfolder:str|None=None,
+			dpi:int=PLOT_DPI):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
 		self.key_x = key_x
 		self.key_y = key_y
 		
@@ -122,8 +122,9 @@ class MapSpecificationObject(PlotSpecificationObject):
 			records_highlight:bool=False,
 			records_only:bool=False,
 			name_base:str="map",
-			outputfolder:str|None=None):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder)
+			outputfolder:str|None=None,
+			dpi:int=MAP_DPI):
+		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
 		# map parameters:
 		self.detaillevel = detaillevel
 		self.add_border = True
@@ -536,7 +537,7 @@ class ActivityDataPlotter(ActivityPlotter):
 			activity.init_splits(self.gso.split_type, self.gso.split_size, pso=self.gso)
 
 		# init plot:
-		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
+		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.gso.dpi)
 		self.cm = CM.ColorManager(self, self.gso)
 		self._setup_colorbar(self.gso)
 		self._setup_plottype()
@@ -570,7 +571,7 @@ class ActivityDataPlotter(ActivityPlotter):
 
 		result_filename = self._construct_plotname(filename_prefix)
 		outputfolder = os.path.join(self.gso.outputfolder, SUBFOLDER_GRAPHS)
-		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.gso.dpi)
 		return outputpath
 
 class ActivityMapPlotter(ActivityPlotter):
@@ -624,11 +625,11 @@ class ActivityMapPlotter(ActivityPlotter):
 		
 			# set up figure:
 			im_x, im_y = mapimage.size
-			width_inches = im_x / MAP_DPI
-			height_inches = im_y / MAP_DPI
+			width_inches = im_x / self.mso.dpi
+			height_inches = im_y / self.mso.dpi
 
 			# init plot:
-			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=MAP_DPI)
+			self.figure, self.axes = plt.subplots(figsize=(width_inches, height_inches), dpi=self.mso.dpi)
 			self.axes.set_zorder(1)
 			self.axes.set_position((0, 0, 1, 1))
 			self.axes.set_axis_off()
@@ -687,7 +688,7 @@ class ActivityMapPlotter(ActivityPlotter):
 
 		result_filename = self._construct_plotname(self.mso, filename_prefix)
 		outputfolder = os.path.join(self.mso.outputfolder, SUBFOLDER_MAPS)
-		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.0, _dpi=MAP_DPI)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.0, _dpi=self.mso.dpi)
 		return outputpath
 
 	def animate_routes(self,
@@ -746,7 +747,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		figure_size_inches = self.figure.get_size_inches()
 		markerpoints = []
 		for i in range(len(self.activities)):
-			point, = self.axes.plot([], [], c=self.cm.get_color_by_activity(self.activities[i]), marker='o', markersize=400/MAP_DPI, zorder=20+i)
+			point, = self.axes.plot([], [], c=self.cm.get_color_by_activity(self.activities[i]), marker='o', markersize=400/self.mso.dpi, zorder=20+i)
 			markerpoints.append(point)
 
 		current_split_id = 0

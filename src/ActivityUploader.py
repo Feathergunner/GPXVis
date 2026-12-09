@@ -232,7 +232,7 @@ class ActivityUploader(SubTask):
 	
 				# create preview image:
 				pl_activitiy = Plotter.Activity(new_activity, nodelist)
-				mso = Plotter.MapSpecificationObject(detaillevel=10, name_base="preview", outputfolder="previews")
+				mso = Plotter.MapSpecificationObject(detaillevel=13, name_base="preview", outputfolder="previews", dpi=50)
 				plotter = Plotter.ActivityMapPlotter([pl_activitiy], mso)
 				previewimagepath = plotter.plot_routes()
 				# add filepath to database object:
