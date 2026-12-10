@@ -137,7 +137,7 @@ function updatePlotType(){
 }
 
 function updateDimSelectionForms(){
-	if (show_xy == true){
+	if (show_xy == "true"){
 		createDimSelectionForm("x");
 		createDimSelectionForm("y");
 	}

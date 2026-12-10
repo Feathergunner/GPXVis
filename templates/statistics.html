@@ -9,7 +9,7 @@
     <h1>Statistics and plots</h1>
     {% include "components/query_selection_activity.html" %}
     {{ activity_selection_table("false", "true", "true") }}
-    {{ select_plotparams({"true", "Split", axisspecs}) }}
+    {{ select_plotparams("true", "Split", axisspecs) }}
     {{ filename_and_startbutton("Create statistics plot", "runDataPlotter()") }}
     {% include "components/progressbar.html" %}
 
