@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-import string
 
 import os
+import shutil
 import gpxpy
 
 from src.SubTask import SubTask
@@ -182,6 +183,13 @@ class RecordUpdater(SubTask):
 		return recorddata
 
 
+def generate_preview_mapimage(activity, nodelist) -> str:
+	pl_activitiy = Plotter.Activity(activity, nodelist)
+	mso = Plotter.MapSpecificationObject(detaillevel=14, name_base="preview_"+str(activity.id), outputfolder=os.path.join(GPX_DIR,"previews"), dpi=200)
+	plotter = Plotter.ActivityMapPlotter([pl_activitiy], mso)
+	return plotter.plot_routes()
+
+
 class ActivityUploader(SubTask):
 	def __init__(self, files:list, athlete_id:int, app):
 		self.files = files
@@ -228,19 +236,81 @@ class ActivityUploader(SubTask):
 				db.session.commit()
 	
 				# create preview image:
-				pl_activitiy = Plotter.Activity(new_activity, nodelist)
-				mso = Plotter.MapSpecificationObject(detaillevel=14, name_base="preview_"+str(new_activity.id), outputfolder=os.path.join(GPX_DIR,"previews"), dpi=200)
-				plotter = Plotter.ActivityMapPlotter([pl_activitiy], mso)
-				previewimagepath = plotter.plot_routes()
+				previewimagepath = generate_preview_mapimage(new_activity, nodelist)
 				# add filepath to database object:
-
 				db_activity = db.session.execute(db.select(Activity.Activity).where(Activity.Activity.id == new_activity.id)).scalar_one_or_none()
 				if db_activity is None:
 					raise Exception("Error: couldn't find newly added activity in database")
-				
 				db_activity.imagepath_preview = previewimagepath
 				db.session.commit()
 				self.progress += 1
+
+		self.finish_progress()
+
+
+class ActivityReinitializer(SubTask):
+	"""Rebuild record data and preview images for every stored activity."""
+	def __init__(self, app):
+		self.app = app
+		self.error_message = None
+		with app.app_context():
+			self.activities = DBH.get_activities_by_()
+		super().__init__("ReinitializeActivities", max(1, len(self.activities) * 2))
+
+	def reinitialize_activities(self) -> None:
+		with self.app.app_context():
+			# Clear stale records and preview images before rebuilding them.
+			db.session.query(Records.RecordData).delete(synchronize_session=False)
+			db.session.commit()
+
+			preview_dir = os.path.join(GPX_DIR, "previews")
+			os.makedirs(preview_dir, exist_ok=True)
+			for filename in os.listdir(preview_dir):
+				path = os.path.join(preview_dir, filename)
+				if os.path.isfile(path) or os.path.islink(path):
+					os.remove(path)
+				elif os.path.isdir(path):
+					shutil.rmtree(path)
+
+			for activity in self.activities:
+				try:
+					with open(activity.filepath, "r") as gpxfile:
+						gpxdata = gpxpy.parse(gpxfile)
+					metadata = ActivityMetadata(gpxdata)
+					if not metadata.is_valid:
+						print(f"Skipping reinitialization for activity {activity.id}: invalid GPS data")
+						self.progress += 2
+						continue
+
+					# construct nodelist:
+					nodelist = AP.construct_pathnodes(gpxdata, activity.start_gpx_index)
+					# get activity from database:
+					db_activity = db.session.get(Activity.Activity, activity.id)
+					if db_activity is None:
+						raise Exception(f"Could not find activity {activity.id} in database")
+					# update aggregated activity data:
+					db_activity.distance = nodelist[-1].distance_since_start
+					db_activity.duration = nodelist[-1].time_since_start
+					db_activity.elevation = nodelist[-1].elevation_gain_since_start
+					activity = Activity.ActivityDTO(db_activity)
+					# compute recorddata:
+					missing_recordtypes = check_for_missing_records(activity)
+					ru = RecordUpdater(activity, nodelist, missing_recordtypes)
+					self.add_task_child(ru)
+					for record in ru.get_missing_records():
+						db.session.add(record)
+					db.session.commit()
+					self.progress += 1
+					# generate preview image:
+					previewimagepath = generate_preview_mapimage(activity, nodelist)
+					db_activity.imagepath_preview = previewimagepath
+					db.session.commit()
+					self.progress += 1
+				except Exception as error:
+					db.session.rollback()
+					self.error = True
+					self.error_message = str(error)
+					raise
 
 		self.finish_progress()
 

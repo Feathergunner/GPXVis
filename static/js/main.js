@@ -153,6 +153,11 @@ async function renameActivities() {
 	});
 }
 
+async function reinitializeActivities() {
+	const response = await fetch("/api/database/reinitialize_activities", {	method: "POST"});
+	monitorProgress();
+}
+
 async function runMapPlotter() {
 	/*
 	Initiates plotting map of activities

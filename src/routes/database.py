@@ -1,14 +1,17 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-from flask import Blueprint, render_template, request, jsonify, abort, send_file
+from flask import Blueprint, current_app, render_template, request, jsonify, abort, send_file
 import os
+import threading
 
 from src.database import DatabaseHandler as DBH
 from src.database.Activity import Activity
 from src.database.DBinit import db
+from src import ActivityUploader as AU
 
 bp_database = Blueprint("database", __name__)
+current_job = None
 
 
 @bp_database.route("/database")
@@ -46,6 +49,19 @@ def delete_activities():
 	return {
 		"status": "ok"
 	}
+
+@bp_database.route("/api/database/reinitialize_activities", methods=["POST"])
+def reinitialize_activities():
+	global current_job
+
+	app = current_app._get_current_object()
+	job = AU.ActivityReinitializer(app)
+	# set global before starting background work
+	current_job = job
+	job.start_progress()
+	thread = threading.Thread(target=job.reinitialize_activities, daemon=True)
+	thread.start()
+	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
 
 @bp_database.route("/api/database/rename_activities", methods=["POST"])
 def rename_activities():
