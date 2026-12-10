@@ -14,7 +14,7 @@ class PathNode():
 	Class to represent nodes data with activity metadata
 	'''
 	n:int = 0
-	def __init__(self, gpxpoint=None, predecessor=None):
+	def __init__(self, gpxpoint=None, predecessor=None, smoothing_window=[]):
 		'''
 		Constructs a graph node from a gpx point (as parsed by gpxpy)
 		'''
@@ -24,15 +24,16 @@ class PathNode():
 		self.longitude:float|None = None
 		self.elevation:float|None = None
 		if gpxpoint is not None:
-			self.latitude = gpxpoint.latitude
-			self.longitude = gpxpoint.longitude
-			self.elevation = gpxpoint.elevation
+			smoothing_window.append(gpxpoint)
+			self.latitude = np.mean([point.latitude for point in smoothing_window])
+			self.longitude = np.mean([point.longitude for point in smoothing_window])
+			self.elevation = np.mean([point.elevation for point in smoothing_window])
 		self._init_data(predecessor)
 
 	def _init_data(self, predecessor=None):
 		if predecessor is not None:
 			# compute stats relative to previous node:
-			self.length = get_latlon_vector_length(self.latitude-predecessor.latitude, self.longitude-predecessor.longitude)
+			self.length = get_latlon_vector_length(self.latitude-predecessor.latitude, self.longitude-predecessor.longitude, at_latitude=self.latitude)
 			if self.elevation is not None and predecessor.elevation is not None:
 				self.elevation_delta = self.elevation-predecessor.elevation
 			else:
@@ -72,8 +73,8 @@ class PathNode():
 
 
 class ActivityNode(PathNode):
-	def __init__(self, gpxpoint=None, predecessor=None):
-		super().__init__(gpxpoint, predecessor)
+	def __init__(self, gpxpoint=None, predecessor=None, smoothing_window=[]):
+		super().__init__(gpxpoint, predecessor, smoothing_window)
 		self.timestamp = None
 		self.heartrate = None
 		self.cadence = None
@@ -94,9 +95,9 @@ class ActivityNode(PathNode):
 	def _init_activity_data(self, predecessor=None) -> None:
 		if predecessor is not None:
 			# compute stats relative to previous node:
-			self.distance_since_start = predecessor.distance_since_start + predecessor.length
-			self.time_since_start = predecessor.time_since_start + predecessor.time_delta
+			self.distance_since_start = predecessor.distance_since_start + self.length
 			self.time_delta = (self.timestamp - predecessor.timestamp).total_seconds()
+			self.time_since_start = predecessor.time_since_start + self.time_delta
 			self.elevation_at_start = predecessor.elevation_at_start
 			self.elevation_relative = self.elevation-self.elevation_at_start
 			self.elevation_gain_since_start = predecessor.elevation_gain_since_start + max(0, self.elevation_delta)
@@ -202,7 +203,7 @@ class Split():
 		else:
 			return 0
 
-def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0, start_gpx_index:int=0) -> list[ActivityNode]:
+def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0, start_gpx_index:int=0, smooth_window_size:int=1) -> list[ActivityNode]:
 	# constructs a list of ActivityNodes from parsed gpx file
 	# gpxdata: data as returned by gpxpy.parse(), i.e.
 	#	gpxdata = gpxpy.parse(open(self.activity.filepath, 'r'))
@@ -219,7 +220,9 @@ def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0,
 				start_index = 0
 			segment = track.segments[s_i]
 			for p_i in range(start_index, len(segment.points)):
-				new_node = ActivityNode(segment.points[p_i], predecessor)
+				smoothing_window = [segment.points[s_i] for s_i in range(max(start_index, p_i-smooth_window_size), p_i)]
+				smoothing_window += [segment.points[s_i] for s_i in range(p_i+1, min(p_i+smooth_window_size+1, len(segment.points)))]
+				new_node = ActivityNode(segment.points[p_i], predecessor, smoothing_window)
 				if new_node.is_valid():
 					nodelist.append(new_node)
 					predecessor = new_node
