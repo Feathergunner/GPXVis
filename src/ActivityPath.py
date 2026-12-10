@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-import string
 
 from datetime import timedelta
+from typing_extensions import NoDefault
 
 import gpxpy
 import numpy as np
@@ -20,10 +21,10 @@ class PathNode():
 		'''
 		self.id:int = PathNode.n
 		PathNode.n += 1
-		self.latitude:float|None = None
-		self.longitude:float|None = None
+		self.latitude:float = 0
+		self.longitude:float = 0
 		self.elevation:float|None = None
-		if gpxpoint is not None:
+		if gpxpoint is not None and not (gpxpoint.latitude == 0 and gpxpoint.longitude == 0):
 			smoothing_window.append(gpxpoint)
 			self.latitude = np.mean([point.latitude for point in smoothing_window])
 			self.longitude = np.mean([point.longitude for point in smoothing_window])
@@ -78,22 +79,21 @@ class ActivityNode(PathNode):
 		self.timestamp = None
 		self.heartrate = None
 		self.cadence = None
-		if gpxpoint is not None:
-			# get timestamp:
-			self.timestamp = gpxpoint.time.replace(tzinfo=None)
-			# get data from extension:
-			self.heartrate = None
-			self.cadence = None
-			for extension in gpxpoint.extensions:
-				tag = extension.tag.split('}')[-1]
-				if tag in GPX_KEYS_HEARTRATE:
-					self.heartrate = int(extension.text)
-				elif tag in GPX_KEYS_CADENCE:
-					self.cadence = int(extension.text)
+		if self.is_valid():
+			if gpxpoint is not None:
+				# get timestamp:
+				self.timestamp = gpxpoint.time.replace(tzinfo=None)
+				# get data from extension:
+				for extension in gpxpoint.extensions:
+					tag = extension.tag.split('}')[-1]
+					if tag in GPX_KEYS_HEARTRATE:
+						self.heartrate = int(extension.text)
+					elif tag in GPX_KEYS_CADENCE:
+						self.cadence = int(extension.text)
 		self._init_activity_data(predecessor)
 
 	def _init_activity_data(self, predecessor=None) -> None:
-		if predecessor is not None:
+		if self.is_valid() and predecessor is not None:
 			# compute stats relative to previous node:
 			self.distance_since_start = predecessor.distance_since_start + self.length
 			self.time_delta = (self.timestamp - predecessor.timestamp).total_seconds()
@@ -203,7 +203,7 @@ class Split():
 		else:
 			return 0
 
-def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0, start_gpx_index:int=0, smooth_window_size:int=1) -> list[ActivityNode]:
+def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0, start_gpx_index:int=0, smooth_window_range:int=1) -> list[ActivityNode]:
 	# constructs a list of ActivityNodes from parsed gpx file
 	# gpxdata: data as returned by gpxpy.parse(), i.e.
 	#	gpxdata = gpxpy.parse(open(self.activity.filepath, 'r'))
@@ -220,8 +220,27 @@ def construct_pathnodes(gpxdata, start_gpx_track:int=0, start_gpx_segment:int=0,
 				start_index = 0
 			segment = track.segments[s_i]
 			for p_i in range(start_index, len(segment.points)):
-				smoothing_window = [segment.points[s_i] for s_i in range(max(start_index, p_i-smooth_window_size), p_i)]
-				smoothing_window += [segment.points[s_i] for s_i in range(p_i+1, min(p_i+smooth_window_size+1, len(segment.points)))]
+				#if not (segment.points[p_i].latitude != 0 or segment.points[p_i].longitude != 0):
+				#	continue
+				# onstruct smoothing window:
+				smoothing_window = []
+				size_window_before = 0
+				s_i = p_i-1
+				while size_window_before < smooth_window_range and s_i >= start_index:
+					# if trackpoint is valid, add to window
+					if segment.points[s_i].latitude != 0 or segment.points[s_i].longitude != 0:
+						smoothing_window.append(segment.points[s_i])
+						size_window_before += 1
+					s_i -= 1
+				size_window_after = 0
+				s_i = p_i+1
+				while size_window_after < smooth_window_range and s_i<len(segment.points):
+					# if trackpoint is valid, add to window
+					if segment.points[s_i].latitude != 0 or segment.points[s_i].longitude != 0:
+						smoothing_window.append(segment.points[s_i])
+						size_window_after += 1
+					s_i += 1
+
 				new_node = ActivityNode(segment.points[p_i], predecessor, smoothing_window)
 				if new_node.is_valid():
 					nodelist.append(new_node)
@@ -233,7 +252,7 @@ def construct_pathnodes_from_activitydto(activity_dto) -> list[ActivityNode]:
 	gpxdata = None
 	with open(activity_dto.filepath, 'r') as gpxfile:
 		gpxdata = gpxpy.parse(gpxfile)
-	return construct_pathnodes(gpxdata, activity_dto.start_gpx_index)
+	return construct_pathnodes(gpxdata, start_gpx_index=activity_dto.start_gpx_index)
 
 def construct_splits(nodelist:list, split_dimension:str="length", split_size:int=1000, start_offset:int=0) -> list[Split]:
 	#check if split_dimension is valid:
