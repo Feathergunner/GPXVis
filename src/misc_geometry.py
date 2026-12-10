@@ -3,9 +3,8 @@
 
 import math
 import numpy as np
-from matplotlib import pyplot as plt
 
-from org import METER_PER_DEG_LAT, METER_PER_DEG_LON, NODE_MERGE_PRECISION
+from org import METER_PER_DEG_LAT, NODE_MERGE_PRECISION
 
 def compute_angle_between_vectors(v1:tuple, v2:tuple) -> float:
 	'''
@@ -43,11 +42,19 @@ def project_point_on_vector(m:float, b:float, p_x:float, p_y:float) -> tuple:
 	pp_y = pp_x*m + b
 	return (pp_x, pp_y)
 
-def get_latlon_vector_length(d_lat:float, d_lon:float) -> float:
-	# scales a vector from (lat, lon) to meters
-	# and returns length in meters
+def meters_per_degree_longitude(at_latitude:float) -> float:
+	return 40075000 * np.cos(np.radians(at_latitude)) / 360
+
+def get_latlon_vector_length(d_lat:float, d_lon:float, at_latitude:float=51) -> float:
+	"""
+	Estimate a short GPS vector's length in meters.
+
+	Uses a local 2D approximation with a simplified longitude scale evaluated
+	at one latitude. This is suitable for short vectors; it ignores Earth
+	curvature and changes in longitude scale along the vector.
+	"""
 	dx = d_lat*METER_PER_DEG_LAT
-	dy = d_lon*METER_PER_DEG_LON
+	dy = d_lon*meters_per_degree_longitude(at_latitude)
 	return float(np.linalg.norm([dx,dy],2))
 
 def round_gps(lat:float, lon:float, precision:int=NODE_MERGE_PRECISION):
@@ -55,10 +62,11 @@ def round_gps(lat:float, lon:float, precision:int=NODE_MERGE_PRECISION):
 	Rounds (lat,lon)-coordinates
 	precision: precision of rounded coordinates in meter
 	'''
+	mpdl = meters_per_degree_longitude(lat)
 	decimal_prec_lat = int(math.log(METER_PER_DEG_LAT/precision)/math.log(10))+1
-	decimal_prec_lon = int(math.log(METER_PER_DEG_LON/precision)/math.log(10))+1
+	decimal_prec_lon = int(math.log(mpdl/precision)/math.log(10))+1
 	rounded_lat = round(round((METER_PER_DEG_LAT/precision)*lat)/(METER_PER_DEG_LAT/precision), decimal_prec_lat)
-	rounded_lon = round(round((METER_PER_DEG_LON/precision)*lon)/(METER_PER_DEG_LON/precision), decimal_prec_lon)
+	rounded_lon = round(round((mpdl/precision)*lon)/(mpdl/precision), decimal_prec_lon)
 	return (rounded_lat, rounded_lon)
 
 def test_projection():

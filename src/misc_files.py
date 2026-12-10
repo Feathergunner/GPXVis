@@ -46,7 +46,7 @@ def get_metadata_from_file(file, compute_aggregates:bool=False):
 		current_lon = start_lon
 		current_elevation = datapoints[first_correct_datapoint]["elevation"]
 		for i in range(first_correct_datapoint, len(datapoints)):
-			total_dist += get_latlon_vector_length(datapoints[i]["latitude"]-current_lat, datapoints[i]["longitude"]-current_lon)
+			total_dist += get_latlon_vector_length(datapoints[i]["latitude"]-current_lat, datapoints[i]["longitude"]-current_lon, datapoints[i]["latitude"])
 			total_elevation += max(0, datapoints[i]["elevation"]-current_elevation)
 			current_lat = datapoints[i]["latitude"]
 			current_lon = datapoints[i]["longitude"]

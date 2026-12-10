@@ -8,12 +8,7 @@ GPX_DIR_TEST = "gpxdata_test"
 # approximation of meters per gps-degree.
 # We only need a rough approximation, the values are only used to bound the order of magnitude of error when rounding lat/lon data
 # value for latitude holds everywhere:
-METER_PER_DEG_LAT = 110000
-# value for longitude holds at approx 51 degree,
-# maybe adjust for approx 1500m per degree if longitude is +/- 10 degrees,
-# further away approximation might become to rough
-# formula: meters = earth_radius*cos(lon)/360 (with earth_radius approx. 40.000.000m)
-METER_PER_DEG_LON = 70000
+METER_PER_DEG_LAT = 111132
 
 # The node-merge-precision describes in meter, up to which distance two nodes from different paths might be merged into one.
 NODE_MERGE_PRECISION = 5

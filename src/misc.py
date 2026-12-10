@@ -178,14 +178,14 @@ def check_daterange(datestring:date, min_date:date, max_date:date) -> bool:
 		return False
 	return True
 
-def check_gps_range(lat:float, lon:float, ref_lat:float, ref_lon:float, delta_km:float) -> bool:
+def check_gps_range(lat:float, lon:float, ref_lat:float|None, ref_lon:float|None, delta_km:float) -> bool:
 	'''
 	checks if coordinate (lat, lon) is within delta-range (in km) of reference point (ref_lat, ref_lon)
 	'''
 	if ref_lat is None or ref_lon is None or delta_km is None:
 		return True
 
-	dist_m = get_latlon_vector_length(lat-ref_lat, lon-ref_lon)
+	dist_m = get_latlon_vector_length(lat-ref_lat, lon-ref_lon, at_latitude=lat)
 	#print ("distance in m between (",lat, lon,") and (",ref_lat, ref_lon,") is: ",dist_m)
 	dist_km = dist_m/1000
 	#print ("distance in km between (",lat, lon,") and (",ref_lat, ref_lon,") is: ",dist_km)
