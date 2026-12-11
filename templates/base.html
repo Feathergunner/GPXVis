@@ -7,10 +7,10 @@
 	<title>{% block title %}GPX Visualizer{% endblock %}</title>
 
 	<link
-        rel="shortcut icon"
-        href="{{ url_for('static', filename='favicon.ico') }}">
+		rel="shortcut icon"
+		href="{{ url_for('static', filename='favicon.ico') }}">
 	<link
-        rel="stylesheet"
+		rel="stylesheet"
 	   href="{{ url_for('static', filename='css/style.css') }}">
 	<link
 	   rel="stylesheet"
@@ -23,13 +23,13 @@
 <body>
 	<nav class="navbar">
 		<a href="{{ url_for('index') }}">Home</a>
-		<a href="{{ url_for('upload.upload') }}">Upload</a>
-		<a href="{{ url_for('database.database') }}">Database</a>
-		<a href="{{ url_for('statistics') }}">Statistics</a>
-		<a href="{{ url_for('maps') }}">Maps</a>
-		<a href="{{ url_for('animations') }}">Animations</a>
-        <a href="{{ url_for('activity') }}">Activity</a>
+		<a href="{{ url_for('activity') }}">Activities</a>
 		<a href="{{ url_for('records') }}">Records</a>
+		<a href="{{ url_for('statistics') }}">Plot Graphs</a>
+		<a href="{{ url_for('maps') }}">Plot Maps</a>
+		<a href="{{ url_for('animations') }}">Create Animations</a>
+		<a href="{{ url_for('upload.upload') }}">Upload Activities</a>
+		<a href="{{ url_for('database.database') }}">Manage Database</a>
 		<a href="{{ url_for('settings.settings') }}">Settings</a>
 	</nav>
 
