@@ -2,7 +2,12 @@
 <div id="activity_view" class="cleanpanel">
 	<div class="panel divrow">
 		<button onclick="get_previous_activity()" class="floating_small">&larr; Previous Activity</button>
-		<h2 id="activityHeader" class="floating">Activity name (activity type) by Athlete name</h2>
+		<div class="floating">
+			<h2 id="activityHeader">Activity name (activity type) by Athlete name</h2>
+		</div>
+		<div class="floating">
+			<button type="button" id="editActivityNameButton" aria-label="Change activity name" onclick="openActivityNameDialog()">Change name</button>
+		</div>
 		<button onclick="get_next_activity()" class="floating_small">Next Activity &rarr;</button>
 	</div>
 	<div class="panel divrow" id="panel_data_table">
@@ -20,6 +25,19 @@
 			<h3>Activity Preview</h3>
 			<div id="activityPreviewImageContainer" class="activity-preview-image-container">no preview image</div>
 		</div>
+	</div>
+	<dialog id="activityNameDialog" aria-labelledby="activityNameDialogTitle">
+		<form id="activityNameForm">
+			<h3 id="activityNameDialogTitle">Change activity name</h3>
+			<label for="activityNameInput">Activity name</label>
+			<input type="text" id="activityNameInput" name="activity_name" required>
+			<div class="activity-name-dialog-actions">
+				<button type="button" id="cancelActivityNameButton">Cancel</button>
+				<button type="submit" id="saveActivityNameButton">OK</button>
+			</div>
+		</form>
+	</dialog>
+	<div id="panel_functionalities" class="panel"></div>
 </div>
 {% endblock %}
 

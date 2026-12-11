@@ -1,4 +1,5 @@
 let currentActivityIndex = null;
+let activityData = null;
 
 const dataTableRows = [
 	{
@@ -139,8 +140,51 @@ function updateActivity(data){
 	}
 }
 
+function openActivityNameDialog(){
+	if (!activityData) return;
+	const dialog = document.getElementById("activityNameDialog");
+	const input = document.getElementById("activityNameInput");
+	input.value = activityData["name"] || "";
+	dialog.showModal();
+	input.focus();
+	input.select();
+}
+
+async function renameCurrentActivity(event){
+	event.preventDefault();
+	const input = document.getElementById("activityNameInput");
+	const newName = input.value.trim();
+	if (!newName || !activityData) return;
+
+	const saveButton = document.getElementById("saveActivityNameButton");
+	saveButton.disabled = true;
+	try {
+		const response = await fetch("/api/database/rename_activities", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				activity_ids: [activityData["id"]],
+				new_name: newName
+			})
+		});
+		if (!response.ok) throw new Error("Name update failed");
+		activityData["name"] = newName;
+		const header = document.getElementById("activityHeader");
+		header.textContent = activityData["name"]+" ("+activityData["type_name"]+") by "+activityData["athlete_name"];
+		document.getElementById("activityNameDialog").close();
+	} catch (error) {
+		window.alert("Could not change the activity name. Please try again.");
+	} finally {
+		saveButton.disabled = false;
+	}
+}
+
 document.addEventListener("DOMContentLoaded", () => {
 	currentActivityIndex = activity_ids.length-1;
 	// get activity data:
 	getActivityData();
+	document.getElementById("cancelActivityNameButton").addEventListener("click", () => {
+		document.getElementById("activityNameDialog").close();
+	});
+	document.getElementById("activityNameForm").addEventListener("submit", renameCurrentActivity);
 });

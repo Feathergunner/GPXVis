@@ -3,8 +3,9 @@
 --bg_alt: #252525;
 --panel: #404040;
 --panel_lowaccent: #111111;
---panel_accent: #4fc3f7;
+--panel_accent: #50c0f8;
 --panel_warn: #ffc040;
+--button_lowaccent: #406070;
 --border: #000000;
 --text: #e0e0e0;
 --text_warn: #ff0000;
@@ -69,6 +70,32 @@ body {
 	flex-shrink: 3;
 }
 
+dialog {
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+}
+
+dialog::backdrop {
+	background: rgb(0 0 0 / 65%);
+}
+
+dialog form {
+	display: grid;
+	gap: 0.75rem;
+}
+
+dialog input {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+dialog form div {
+	display: flex;
+	justify-content: flex-end;
+}
+
 #panel_preview_image {
 	box-sizing: border-box;
 	flex: 0 1 33.333vw;
@@ -117,6 +144,11 @@ h2 {
 
 .bg_warning {
 	background-color: var(--panel_warn)
+}
+
+.button_lowaccent {
+	border: 1px solid var(--border);
+	background-color: var(--button_lowaccent);
 }
 
 #map {
