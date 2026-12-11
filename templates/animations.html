@@ -8,7 +8,7 @@
     <h1>Animations</h1>
     {% include "components/query_selection_activity.html" %}
     {% include "components/select_mapsettings.html" %}
-    {{ activity_selection_table("true", "true", "false") }}
+    {{ activity_selection_table("true", "true", "true" if selected_activity_id is not none else "false", activities) }}
     {% include "components/select_animationsettings.html" %}
 
     {{ filename_and_startbutton("Create animated tour visualization", "runTourPlotter()") }}

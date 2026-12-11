@@ -79,6 +79,10 @@ async function getActivityData(){
 function updateActivity(data){
 	activityData = data["activity"];
 	recordsData = data["records"];
+	const activityQuery = `?activity_id=${encodeURIComponent(activityData["id"])}`;
+	["createGraphPlotLink", "createMapPlotLink", "createAnimationLink"].forEach(linkId => {
+		document.getElementById(linkId).href = document.getElementById(linkId).getAttribute("href").split("?")[0] + activityQuery;
+	});
 
 	// update Header:
 	const header = document.getElementById("activityHeader");

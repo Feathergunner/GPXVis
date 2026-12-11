@@ -1,4 +1,4 @@
-{% macro activity_selection_table(considergps, addselectioncheckbox, defaultchecked) %}
+{% macro activity_selection_table(considergps, addselectioncheckbox, defaultchecked, activities=[]) %}
 <div class="cleanpanel" id="activity_selection_table">
 	<button onclick="getActivities({{ considergps }}, {{ addselectioncheckbox }}, {{ defaultchecked }})">Show relevant activities</button>
 

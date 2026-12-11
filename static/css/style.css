@@ -116,7 +116,7 @@ dialog form div {
 	}
 }
 
-button {
+button, .button-link {
 	background: var(--panel_accent);
 	color: black;
 	border: none;
@@ -124,6 +124,11 @@ button {
 	padding: 8px 14px;
 	margin: 15px;
 	cursor: pointer;
+}
+
+.button-link {
+	display: inline-block;
+	text-decoration: none;
 }
 
 input, select {

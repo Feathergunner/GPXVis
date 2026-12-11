@@ -8,7 +8,7 @@
     <h1>Maps</h1>
     {% include "components/query_selection_activity.html" %}
     {% include "components/select_mapsettings.html" %}
-    {{ activity_selection_table("true", "true", "true") }}
+    {{ activity_selection_table("true", "true", "true", activities) }}
 
     {{ filename_and_startbutton("Create Map", "runMapPlotter()") }}
     {% include "components/progressbar.html" %}

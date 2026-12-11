@@ -1,7 +1,7 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-from flask import Flask, render_template, send_from_directory
+from flask import Flask, render_template, send_from_directory, request
 from flask_alembic import Alembic
 
 from src.database import DatabaseHandler as DBH
@@ -44,9 +44,13 @@ def statistics():
 	_athletes = DBH.get_all_athletes()
 	_activity_types = DBH.get_all_activitytypes()
 	_defaults = DBH.get_default_settings()
+	selected_activity_id = request.args.get("activity_id", type=int)
+	activities = DBH.get_activities_by_ids([selected_activity_id]) if selected_activity_id is not None else []
 
 	return render_template(
 		"statistics.html",
+		activities=activities,
+		selected_activity_id=selected_activity_id,
 		athletes=_athletes,
 		activity_types=_activity_types,
 		axisspecs=ALL_AXES_DICT,
@@ -57,9 +61,13 @@ def maps():
 	_athletes = DBH.get_all_athletes()
 	_activity_types = DBH.get_all_activitytypes()
 	_defaults = DBH.get_default_settings()
+	selected_activity_id = request.args.get("activity_id", type=int)
+	activities = DBH.get_activities_by_ids([selected_activity_id]) if selected_activity_id is not None else []
 
 	return render_template(
 		"maps.html",
+		activities=activities,
+		selected_activity_id=selected_activity_id,
 		athletes=_athletes,
 		activity_types=_activity_types,
 		default_setting=_defaults)
@@ -69,9 +77,13 @@ def animations():
 	_athletes = DBH.get_all_athletes()
 	_activity_types = DBH.get_all_activitytypes()
 	_defaults = DBH.get_default_settings()
+	selected_activity_id = request.args.get("activity_id", type=int)
+	activities = DBH.get_activities_by_ids([selected_activity_id]) if selected_activity_id is not None else []
 
 	return render_template(
 		"animations.html",
+		activities=activities,
+		selected_activity_id=selected_activity_id,
 		athletes=_athletes,
 		activity_types=_activity_types,
 		default_setting=_defaults)
