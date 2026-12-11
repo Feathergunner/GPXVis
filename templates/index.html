@@ -5,74 +5,90 @@
 {% block content %}
 	<h1>Home</h1>
 	<div class="cleanpanel">
+		<div class="Panel">
+			<h3>First Step</h3>
+			1) Go to "Manage Database" tab, and create at least one athlete.
+		</div>
 		<div class="panel">
 			<h3>Import Data</h3>
-			1) Go to "Upload" tab.<br>
-			2) Select an athlete to which new activities are added (create a new athlete if necessary).<br>
+			1) Go to "Activity" tab.<br>
+			2) Click "Upload GPX files" at the top.
+			2) Select an athlete to which new activities are added.<br>
 			3) Click "Browse" and select gpx files from your filesystem.<br>
 			4) Click "Upload GPX files".
-            <br><br>
-            Note that the selected gpx files are copied into the folder 'gpxdata'. You can delete the original file.
+			<br><br>
+			Note that the selected gpx files are copied into the folder 'gpxdata'. You can delete the original file.
 		</div>
 
-        <div class="panel">
-            <h3>Manage Activity Database</h3>
-            1) Go to "Database" tab.<br>
-            2) Choose athletes, activity-types and a date range.<br>
-            3) Click "Show relevant activities".<br>
-            4) You can delete activity-types, athletes and single activities.
-        </div>
+		<div class="panel">
+            <h3>Manage Record Types</h3>
+            1) Go to "Manage Database" tab, scroll down to "Record Caegory Management".<br>
+            2) Choose an activity-type, set a distance and a name; e.g. "running", 42.2km, "Marathon"<br>
+            3) Click "Create record category".<br>
+            From now on, all uploaded activities with the chosen activity type will automatically be parsed for this record type.
+            That is, e.g. activities of type "cycling" do not qualify for a marathon, and a running activity with only 8km distance obviously also does not qualify for the marathon.<br>
+            The single fastest intervall of the specified length will be saved as record for each activity.<br>
+            4) You can click "Reinitialize Activities" (below under "Database Management") to parse all activities in the database immediatly and update the record data.
 
-        <div class="panel">
-            <h3>Plot Graphs</h3>
-            1) Go to "Statistics" tab.<br>
-            2) Choose athletes, activity-types and a date range.<br>
-            3) Click "Show relevant activities".<br>
-            4) In the overview table, (de-)select all activities that you want to be contained in the graph. <br>
-            5) Below, select which attributes are used for the plot by setting the x- and y-axis.<br>
-            6) Provide a filename and click "Create statistics plot".
-            <br><br>
-            The resulting plot is stored as a .png-file in otuput/activities
-        </div>
+			<h3>Manage Activity Database</h3>
+			1) Go to "Manage Database" tab, scroll down to "Database Management".<br>
+			2) Choose athletes, activity-types and a date range.<br>
+			3) Click "Show relevant activities".<br>
+			4) You can delete activity-types, athletes and single activities.
+		</div>
+
+		<div class="panel">
+			<h3>Plot Graphs</h3>
+			1) Go to "Plot Graphs" tab.<br>
+			2) Choose athletes, activity-types and a date range.<br>
+			3) Click "Show relevant activities".<br>
+			4) In the overview table, (de-)select all activities that you want to be contained in the graph. <br>
+            5) Choose whether you want a lineplot or a scatterplot. Note that this choice affects which data can be used for the plot.<br>
+			6) Below, select which attributes are used for the plot by setting the x- and y-axis, and which parameters defines the color.<br>
+			7) Provide a filename and click "Create statistics plot".
+			<br><br>
+			The resulting plot is stored as a .png-file in otuput/graphs
+		</div>
 
 		<div class="panel">
 			<h3>Plot Route Overview on Map</h3>
-			1) Go to "Map" tab.<br>
-            2) Choose athletes, activity-types and a date range.<br>
+			1) Go to "Plot Map" tab.<br>
+			2) Choose athletes, activity-types and a date range.<br>
 			3) Select a reference GPS point on the map and a maximum distance: activities further away from the reference point are not considered.<br>
-            4) Note that the map detail level of the map widget will also be used for your map: choose a fitting detail level, e.g. 14 for running, 13 for hiking, 11-12 for cycling.<br>
-            5) Click "Show relevant activities".<br>
-            6) In the overview table, (de-)select all activities that you want to be contained in the graph. <br>
-			7) Provide a filename and click "Create Map".
-            <br><br>
-            The resulting map is stored as a .png-file in otuput/maps
+			4) Note that the map detail level of the map widget will also be used for your map: choose a fitting detail level, e.g. 14 for running, 13 for hiking, 11-12 for cycling.<br>
+			5) Click "Show relevant activities".<br>
+			6) In the overview table, (de-)select all activities that you want to be contained in the graph. <br>
+            7) Choose which parameter defines the line color of the route on the map.<br>
+			8) Provide a filename and click "Create Map".
+			<br><br>
+			The resulting map is stored as a .png-file in output/maps
 		</div>
 
 		<div class="panel">
 			<h3>Create Animated Tour</h3>
-			1) Go to "Animations" tab.<br>
-            2) Choose athletes, activity-types and a date range.<br>
-            3) Select a reference GPS point, a maximum distance and a map detail level (as described above).<br>
-			3) Specify a time intervall: activities before or after this intervall are not considered.<br>
-			4) Choose which dimensions are plotted on x- and y-axis.<br>
-            5) Click "Show relevant activities".<br>
-            6) In the overview table, (de-)select all activities that you want to be contained in the animation.<br>
-            7) Provide a filename and click "Create animated tour visualization".
-            <br><br>
-            The resulting animation is stored as a .mp4-file in otuput/animations
+			1) Go to "Create Animations" tab.<br>
+			2) Choose athletes, activity-types and a date range.<br>
+			3) Select a reference GPS point, a maximum distance and a map detail level (as described above).<br>
+			4) Click "Show relevant activities".<br>
+			5) In the overview table, (de-)select all activities that you want to be contained in the animation.<br>
+            6) Choose Animation paramter: speedup, fps, and whether the animation is zoomed in on the first activity.<br>
+			7) Provide a filename and click "Create animated tour visualization".
+			<br><br>
+			The resulting animation is stored as a .mp4-file in otuput/animations
 		</div>
 
-        <div class="panel">
-            <h3>Records</h3>
-            1) Go to "Records" tab.<br>
-            2) Add a record type by specifying an activity category, a distance, and a name; e.g. "running", 42.2km, "Marathon".<br>
-            3) Activities in the database are parsed every time the app is started, each activity gets exactly one record of each applicable type. That is, e.g. activities of type "cycling" do not qualify for a marathon, and a running activity with only 8km distance obviously also does not qualify for the marathon.<br>
-            4) All existing records are displayed in tables in the "Records" tab.            
-        </div>
+		<div class="panel">
+			<h3>View and Plot Records</h3>
+			1) Go to "Records" tab.<br>
+			2) Choose an activity type and a record type, e.g. "running"/"Marathon" (note that you have to create these types yourself in the Database Management tab)<br>
+            3) Note that you can change the number of displayed records, and you can also choose by which columm the table is sorted.
+            However, the records (or record types) do not change by definind a new sort key: if you sort by "elevation gain", the table will still contain the fastest segment of the specified length from all activities (and not the segments with most/least elevation gain).<br>
+            4) Below the table, you can set up a graph plot of the selected records (see section "Plot Graphs" above)
+		</div>
 
-        <div class="panel">
-            <h3>Updates</h3>
-            For updates, check:<br><br> https://github.com/Feathergunner/GPXVis
-        </div>
+		<div class="panel">
+			<h3>Updates</h3>
+			For updates, check:<br><br> https://github.com/Feathergunner/GPXVis
+		</div>
 	</div>
 {% endblock %}

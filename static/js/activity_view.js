@@ -79,6 +79,8 @@ async function getActivityData(){
 function updateActivity(data){
 	activityData = data["activity"];
 	recordsData = data["records"];
+	document.getElementById("previousActivityButton").disabled = currentActivityIndex <= 0;
+	document.getElementById("nextActivityButton").disabled = currentActivityIndex >= activity_ids.length - 1;
 	const activityQuery = `?activity_id=${encodeURIComponent(activityData["id"])}`;
 	["createGraphPlotLink", "createMapPlotLink", "createAnimationLink"].forEach(linkId => {
 		document.getElementById(linkId).href = document.getElementById(linkId).getAttribute("href").split("?")[0] + activityQuery;

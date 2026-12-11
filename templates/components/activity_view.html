@@ -1,15 +1,28 @@
 {% block content %}
 <div id="activity_view" class="cleanpanel">
+	<button type="button" id="openUploadDialogButton" onclick="document.getElementById('uploadDialog').showModal()">Upload GPX files</button>
 	<div class="panel divrow">
-		<button onclick="get_previous_activity()" class="floating_small">&larr; Previous Activity</button>
+		<button id="previousActivityButton" onclick="get_previous_activity()" class="floating_small">&larr; Previous Activity</button>
 		<div class="floating">
 			<h2 id="activityHeader">Activity name (activity type) by Athlete name</h2>
 		</div>
 		<div class="floating">
 			<button type="button" id="editActivityNameButton" aria-label="Change activity name" onclick="openActivityNameDialog()">Change name</button>
 		</div>
-		<button onclick="get_next_activity()" class="floating_small">Next Activity &rarr;</button>
+		<button id="nextActivityButton" onclick="get_next_activity()" class="floating_small">Next Activity &rarr;</button>
 	</div>
+	<dialog id="uploadDialog" aria-labelledby="uploadDialogTitle">
+		<h2 id="uploadDialogTitle">Upload GPX files</h2>
+		{% include "components/select_athlete.html" %}
+		<div class="cleanpanel">
+			<input type="file" id="fileInput" multiple>
+		</div>
+		{% include "components/progressbar.html" %}
+		<div class="upload-dialog-actions">
+			<button type="button" onclick="document.getElementById('uploadDialog').close()">Cancel</button>
+			<button type="button" onclick="uploadFiles()">Upload</button>
+		</div>
+	</dialog>
 	<div class="panel divrow" id="panel_data_table">
 		<div class="cleanpanel floating">
 			<h3>Activity Data</h3>

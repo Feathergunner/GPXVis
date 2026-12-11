@@ -90,9 +90,13 @@ def animations():
 
 @app.route("/activity")
 def activity():
+	_athletes = DBH.get_all_athletes()
+	_defaults = DBH.get_default_settings()
 	return render_template(
 		"activity.html",
-		activity_ids=DBH.get_all_activity_ids_by_date()
+		activity_ids=DBH.get_all_activity_ids_by_date(),
+		athletes=_athletes,
+		default_setting=_defaults
 		)
 
 @app.route("/records")
