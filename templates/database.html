@@ -3,6 +3,16 @@
 
 {% block title %}Database{% endblock %}
 {% block content %}
+	<h1>Record Category Management</h1>
+	<div class="panel">
+		<h3>Create New Record Category</h3>
+		<div class="cleanpanel divrow">
+			{% include "components/select_type.html" %}
+			{% include "components/setup_record.html" %}
+		</div>
+		<button onclick="createRecordCategory()">Create record category</button>
+	</div>
+
 	<h1>Database Management</h1>
 	{% include "components/query_selection_activity.html" %}
 	<div class="cleanpanel divrow">
