@@ -132,6 +132,21 @@ class AppInputManagerActivityData(AppInputManager):
 		self.finish_progress()
 		return self.outputfilepath
 
+class AppInputManagerBarPlot(AppInputManager):
+	def __init__(self):
+		super().__init__("AppInputManagerBarPlot",1)
+
+	def run_plotter(self):
+		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
+		# create dummy bso:
+		bso = Plotter.BarplotSpecificationObject(None,None,None)
+		plotter = Plotter.ActivityAggregatedPlotter(activities, bso)
+		self.add_task_child(plotter)
+		self.outputfilepath = plotter.plot_data(filename_prefix="barplot_")
+		self.finish_progress()
+		return self.outputfilepath
+
 class AppInputManagerRecordData(AppInputManagerActivityData):
 	def __init__(self):
 		AppInputManager.__init__(self, "AppInputManagerRecordData", 1)

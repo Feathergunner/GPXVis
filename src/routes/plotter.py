@@ -15,6 +15,7 @@ aim_rmap = AIM.AppInputManagerRouteMap()
 aim_ta = AIM.AppInputManagerTourAnimation()
 aim_ad = AIM.AppInputManagerActivityData()
 aim_rd = AIM.AppInputManagerRecordData()
+aim_bp = AIM.AppInputManagerBarPlot()
 
 bp_plotter = Blueprint("plotting", __name__)
 
@@ -82,6 +83,26 @@ def run_DataPlotter():
 	thread.start()
 	return jsonify({
 		"current_task": "DataPlotter",
+		"current_status": "started",
+		"total_progress": 0
+	})
+
+@bp_plotter.route("/api/plotting/runBarPlotter", methods=["POST"])
+def run_BarPlotter():
+	global current_job
+	data = request.get_json()
+	activity_ids = data.get("activity_ids", "")
+	filename = data.get("filename", "")
+
+	aim_bp.set_activities(DBH.get_activities_by_ids(activity_ids))
+	aim_bp.set_filename_prefix(filename)
+
+	current_job = aim_bp
+	current_job.start_progress()
+	thread = threading.Thread(target=aim_bp.run_plotter)
+	thread.start()
+	return jsonify({
+		"current_task": "BarPlotter",
 		"current_status": "started",
 		"total_progress": 0
 	})

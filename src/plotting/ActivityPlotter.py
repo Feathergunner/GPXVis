@@ -181,6 +181,26 @@ class MapSpecificationObject(PlotSpecificationObject):
 		self.tile_y_range = self.tile_y_max - self.tile_y_min
 
 
+class BarplotSpecificationObject:
+	def __init__(self,
+			key_x:AS.AxisSpecs,
+			keys_y:list,
+			binsize:int,
+			name_base:str="graph",
+			outputfolder:str|None=None,
+			dpi:int=PLOT_DPI):
+		self.key_x = key_x
+		self.keys_y = keys_y
+		self.binsize = binsize
+
+		self.name_base = name_base
+		if outputfolder is None:
+			self.outputfolder = OUTPUT_BASE
+		else:
+			self.outputfolder = outputfolder
+		self.dpi = dpi
+
+
 def get_point_on_map(lat:float, lon:float, mso:MapSpecificationObject) -> tuple:
 	# Given map specification, compute pixel offset of lat/lon coordinate:
 	# compute distance in full tiles from (0,0) on image:
@@ -577,6 +597,65 @@ class ActivityDataPlotter(ActivityPlotter):
 		outputfolder = os.path.join(self.gso.outputfolder, SUBFOLDER_GRAPHS)
 		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.gso.dpi)
 		return outputpath
+
+class ActivityAggregatedPlotter(ActivityPlotter):
+	def __init__(self, activities:list, bso:BarplotSpecificationObject):
+		self.activities = activities
+		self.bso = bso
+		super().__init__(activities)
+
+	def _setup_bins(self):
+		#mindate = min(act.datetime for act in self.activities)
+		#maxdate = max(act.datetime for act in self.activities)
+		#activities_by_month = {}
+		#for act in self.activities:
+		#	if act.datetime.month not in activities_by_month:
+		#		activities_by_month[act.datetime.month] = 0
+		#	activities_by_month[act.datetime.month] += 1	
+		#self.bins = [activities_by_month[m] for m in range(mindate.month, maxdate.month+1) if m in activities_by_month else 0]
+
+		if not self.activities:
+			self.bins = []
+			self.months = []
+			return
+
+		months_with_activities = {}
+		for act in self.activities:
+			month = (act.activity_dto.datetime.year, act.activity_dto.datetime.month)
+			months_with_activities[month] = months_with_activities.get(month, 0) + 1
+
+		first = min(months_with_activities)
+		last = max(months_with_activities)
+
+		self.months = []
+		self.bins = []
+		year, month = first
+
+		while (year, month) <= last:
+			self.months.append((year, month))
+			self.bins.append(months_with_activities.get((year, month), 0))
+
+			if month == 12:
+				year += 1
+				month = 1
+			else:
+				month += 1
+
+	def plot_data(self, filename_prefix:str="") -> str:
+		# init data:
+		self._setup_bins()
+		x = [str(year)+","+str(month) for (year, month) in self.months]
+		# init plot:
+		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.bso.dpi)
+		self.axes.bar(x,self.bins)
+		self.axes.set_xlabel("year, month")
+		self.axes.set_ylabel("number of activities")
+
+		result_filename = self._construct_plotname(self.bso, filename_prefix)
+		outputfolder = os.path.join(self.bso.outputfolder, SUBFOLDER_GRAPHS)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.bso.dpi)
+		return outputpath
+
 
 class ActivityMapPlotter(ActivityPlotter):
 	def __init__(self, activities:list, mso:MapSpecificationObject):

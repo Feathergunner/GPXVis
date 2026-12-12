@@ -494,7 +494,7 @@ AXIS_NOAXIS = AxisSpecs(
 	"",
 	"singular",
 	"",
-	lambda val: None,
+	lambda val: 1,
 	datasource = AxisDataSource.ACTIVITY_DTO,
 	color_cat = True)
 

@@ -222,6 +222,23 @@ async function runDataPlotter() {
 	monitorProgress();
 }
 
+async function runBarPlotter() {
+	/*
+	Initiates plotting graph of activity data
+	*/
+	const response = await fetch("/api/plotting/runBarPlotter", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json"
+		},
+		body: JSON.stringify({
+			activity_ids: getFromSelection("cb_activity_id"),
+			filename: document.getElementById("input_filename").value
+		})
+	});
+	monitorProgress();
+}
+
 async function runDataPlotterRecords(){
 	/*
 	Initiates the RouteProfilePlotter for record data
