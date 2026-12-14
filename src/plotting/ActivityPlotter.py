@@ -20,6 +20,8 @@ from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
 from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
 
+MONTHCODES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dez"]
+
 def fig2img(fig):
 	"""
 	Convert a Matplotlib figure to a PIL Image and return it
@@ -605,24 +607,20 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 		super().__init__(activities)
 
 	def _setup_bins(self):
-		#mindate = min(act.datetime for act in self.activities)
-		#maxdate = max(act.datetime for act in self.activities)
-		#activities_by_month = {}
-		#for act in self.activities:
-		#	if act.datetime.month not in activities_by_month:
-		#		activities_by_month[act.datetime.month] = 0
-		#	activities_by_month[act.datetime.month] += 1	
-		#self.bins = [activities_by_month[m] for m in range(mindate.month, maxdate.month+1) if m in activities_by_month else 0]
-
+		self.bins_count = []
+		self.bins_distance = []
+		self.bins_elevation = []
+		self.months = []
 		if not self.activities:
-			self.bins = []
-			self.months = []
 			return
 
 		months_with_activities = {}
 		for act in self.activities:
 			month = (act.activity_dto.datetime.year, act.activity_dto.datetime.month)
-			months_with_activities[month] = months_with_activities.get(month, 0) + 1
+			if month not in months_with_activities:
+				months_with_activities[month] = []
+			months_with_activities[month].append(act)	
+			#months_with_activities[month] = months_with_activities.get(month, 0) + 1
 
 		first = min(months_with_activities)
 		last = max(months_with_activities)
@@ -633,7 +631,14 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 
 		while (year, month) <= last:
 			self.months.append((year, month))
-			self.bins.append(months_with_activities.get((year, month), 0))
+			if (year,month) in months_with_activities:
+				self.bins_count.append(len(months_with_activities[(year, month)]))
+				self.bins_distance.append(sum([act.activity_dto.distance for act in months_with_activities[(year, month)]])/1000)
+				self.bins_elevation.append(sum([act.activity_dto.elevation for act in months_with_activities[(year, month)]]))
+			else:
+				self.bins_count.append(0)
+				self.bins_distance.append(0)
+				self.bins_elevation.append(0)
 
 			if month == 12:
 				year += 1
@@ -647,9 +652,46 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 		x = [str(year)+","+str(month) for (year, month) in self.months]
 		# init plot:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.bso.dpi)
-		self.axes.bar(x,self.bins)
-		self.axes.set_xlabel("year, month")
-		self.axes.set_ylabel("number of activities")
+		ax_count = self.axes
+		ax_distance = self.axes.twinx()
+		ax_elevation = self.axes.twinx()
+		
+		# Move the third axis spine outward so it doesn't overlap ax_distance.
+		ax_elevation.spines["right"].set_position(("outward", 60))
+		
+		# Keep the extra axis backgrounds transparent so they don't cover the bars.
+		ax_distance.patch.set_visible(False)
+		ax_elevation.patch.set_visible(False)
+		x_ticks = np.arange(0, len(self.months),1)
+		width = 0.22
+		
+		ax_count.bar(x_ticks - width, self.bins_count, width, color="tab:blue", label="Number of Activities")
+		ax_distance.bar(x_ticks, self.bins_distance, width, color="tab:orange", label="Distance")
+		ax_elevation.bar(x_ticks + width, self.bins_elevation, width, color="tab:green", label="Elevation gain")
+
+		#self.axes.set_xlabel("Month")
+		self.axes.set_xticks(x_ticks)
+		self.axes.set_xticklabels([MONTHCODES[m-1]+" "+str(y) for (y,m) in self.months], rotation=70)
+
+		count_color = "tab:blue"
+		distance_color = "tab:orange"
+		elevation_color = "tab:green"
+
+		ax_count.set_yticks(range(0,int(max(self.bins_count))+5,5))
+		ax_count.set_ylabel("Number of Activities", color=count_color)
+		ax_count.tick_params(axis="y", colors=count_color)
+		ax_count.spines["left"].set_color(count_color)
+		
+		ax_distance.set_yticks(range(0,int(max(self.bins_distance))+20,20))
+		ax_distance.set_ylabel("Total Distance (km)", color=distance_color)
+		ax_distance.tick_params(axis="y", colors=distance_color)
+		ax_distance.spines["right"].set_color(distance_color)
+
+		ax_elevation.set_yticks(range(0,int(max(self.bins_elevation))+250,250))
+		ax_elevation.set_ylabel("Total Elevation gain (m)", color=elevation_color)
+		ax_elevation.tick_params(axis="y", colors=elevation_color)
+		ax_elevation.spines["right"].set_color(elevation_color)
+		ax_elevation.spines["right"].set_position(("outward", 60))
 
 		result_filename = self._construct_plotname(self.bso, filename_prefix)
 		outputfolder = os.path.join(self.bso.outputfolder, SUBFOLDER_GRAPHS)

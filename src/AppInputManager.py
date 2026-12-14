@@ -137,13 +137,13 @@ class AppInputManagerBarPlot(AppInputManager):
 		super().__init__("AppInputManagerBarPlot",1)
 
 	def run_plotter(self):
-		nodelists = [AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+		nodelists = [[] for act in self.activities]#[AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
 		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
 		# create dummy bso:
 		bso = Plotter.BarplotSpecificationObject(None,None,None)
 		plotter = Plotter.ActivityAggregatedPlotter(activities, bso)
 		self.add_task_child(plotter)
-		self.outputfilepath = plotter.plot_data(filename_prefix="barplot_")
+		self.outputfilepath = plotter.plot_data(filename_prefix="barplot_"+self.filename_prefix)
 		self.finish_progress()
 		return self.outputfilepath
 
