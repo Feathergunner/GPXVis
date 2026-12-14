@@ -135,8 +135,8 @@ def run_RecordPlotter():
 		"total_progress": 0
 	})
 
-@bp_plotter.route("/api/plotting/runReviewBuilder", methods=["POST"])
-def run_ReviewBuilder():
+@bp_plotter.route("/api/plotting/runPortraitBuilder", methods=["POST"])
+def run_PortraitBuilder():
 	global current_job
 	data = request.get_json()
 	filename = data.get("filename", "")

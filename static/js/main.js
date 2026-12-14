@@ -259,11 +259,11 @@ async function runDataPlotterRecords(){
 	monitorProgress();
 }
 
-async function runReviewBuilder() {
+async function runPortraitBuilder() {
 	/*
 	Initiates plotting graph of activity data
 	*/
-	const response = await fetch("/api/plotting/runReviewBuilder", {
+	const response = await fetch("/api/plotting/runPortraitBuilder", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json"

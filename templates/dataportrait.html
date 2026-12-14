@@ -2,12 +2,12 @@
 {% from "components/filename_and_startbutton.html" import filename_and_startbutton %}
 {% from "components/select_plotparams.html" import select_plotparams %}
 
-{% block title %}Statistics{% endblock %}
+{% block title %}Data Portrait{% endblock %}
 
 {% block content %}
-    <h1>Statistics and plots</h1>
+    <h1>Data Portrait</h1>
     {% include "components/query_selection_activity.html" %}
-    {{ filename_and_startbutton("Create review sharepic", "runReviewBuilder()") }}
+    {{ filename_and_startbutton("Create data portrait", "runPortraitBuilder()") }}
     {% include "components/progressbar.html" %}
 
 {% endblock %}
