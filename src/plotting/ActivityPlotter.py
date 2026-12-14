@@ -5,6 +5,8 @@ import io
 from logging import disable
 import os
 import subprocess
+from collections import defaultdict
+from datetime import datetime, timedelta
 from gpxpy.geo import distance
 import numpy as np
 import matplotlib as mpl
@@ -16,7 +18,7 @@ from src.SubTask import SubTask
 from src import ActivityPath as AP
 from src import OSMMapDownloader as osmmd
 
-from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value
+from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_value, format_time_hours
 
 from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
@@ -707,6 +709,150 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 		result_filename = self._construct_plotname(self.bso, filename_prefix)
 		outputfolder = os.path.join(self.bso.outputfolder, SUBFOLDER_GRAPHS)
 		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.bso.dpi)
+		return outputpath
+
+
+class ActivityDataPortraitPlotter(ActivityPlotter):
+	"""Create a shareable image summarizing one athlete and activity type."""
+	def __init__(self, activities:list, records:list, athlete_name:str, activity_type_name:str,
+			date_min=None, date_max=None):
+		self.records = records
+		self.athlete_name = athlete_name or "Athlete"
+		self.activity_type_name = activity_type_name or "Activity"
+		self.date_min = date_min
+		self.date_max = date_max
+		super().__init__(activities)
+
+	def plot_data(self, filename_prefix:str="") -> str:
+		if not self.activities:
+			raise ValueError("No activities found for the selected filters and date range.")
+
+		# Reuse the monthly aggregation used by the statistics bar plot.
+		#monthly_activities = [Activity(activity, []) for activity in self.activities]
+		monthly = ActivityAggregatedPlotter(self.activities, BarplotSpecificationObject(None, None, None))
+		monthly._setup_bins()
+
+		by_month_hour = defaultdict(int)
+		for activity in self.activities:
+			start = activity.activity_dto.datetime
+			if start is None or activity.activity_dto.duration is None or activity.activity_dto.duration <= 0:
+				continue
+			end = start + timedelta(seconds=activity.activity_dto.duration)
+			cursor = start.replace(minute=0, second=0, microsecond=0)
+			last_slot = (end - timedelta(microseconds=1)).replace(minute=0, second=0, microsecond=0)
+			while cursor <= last_slot:
+				by_month_hour[(cursor.year, cursor.month, cursor.hour)] += 1
+				cursor += timedelta(hours=1)
+
+		total_distance = sum(a.activity_dto.distance or 0 for a in self.activities)
+		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
+		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
+		valid_distance = [a.activity_dto for a in self.activities if a.activity_dto.distance is not None]
+		valid_elevation = [a.activity_dto for a in self.activities if a.activity_dto.elevation is not None]
+		longest = max(valid_distance, key=lambda a: a.distance) if valid_distance else None
+		mostelevation = max(valid_elevation, key=lambda a: a.elevation) if valid_elevation else None
+
+		best_records = {}
+		for record in self.records:
+			if record.time is None:
+				continue
+			if record.recordtype_id not in best_records or record.time < best_records[record.recordtype_id].time:
+				best_records[record.recordtype_id] = record
+
+		months = monthly.months
+		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in months]
+		heat = np.array([[by_month_hour.get((year, month, hour), 0) for hour in range(24)] for year, month in months])
+		heatmap_height = max(4.0, len(months) * 0.28)
+		fig = plt.figure(figsize=(16, 10 + heatmap_height), constrained_layout=True)
+		grid = fig.add_gridspec(3, 2, height_ratios=[4.0, 2.4, heatmap_height])
+		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
+		fig.suptitle(
+			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}",
+			fontsize=20, fontweight="bold")
+
+		ax_count = fig.add_subplot(grid[0, :])
+		ax_distance = ax_count.twinx()
+		ax_elevation = ax_count.twinx()
+		ax_elevation.spines["right"].set_position(("outward", 62))
+		indices = np.arange(len(months))
+		width = 0.22
+		ax_count.bar(indices - width, monthly.bins_count, width, color="tab:blue", label="Activities")
+		ax_distance.bar(indices, monthly.bins_distance, width, color="tab:orange", label="Distance (km)")
+		ax_elevation.bar(indices + width, monthly.bins_elevation, width, color="tab:green", label="Elevation (m)")
+		ax_count.set_xticks(indices)
+		ax_count.set_xticklabels(month_labels, rotation=45, ha="right")
+		ax_count.set_ylabel("Number of Activities", color="tab:blue")
+		ax_distance.set_ylabel("Distance (km)", color="tab:orange")
+		ax_elevation.set_ylabel("Elevation gain (m)", color="tab:green")
+		ax_count.set_title("Monthly activity")
+		ax_count.grid(axis="y", linestyle="--", alpha=0.35)
+		max_count = max(monthly.bins_count, default=0)
+		count_max = max(5, (max_count // 5 + 1) * 5)
+		# Keep one extra tick interval beyond the tallest activity-count bar,
+		# leaving clear space for the legend inside the axes.
+		count_axis_max = count_max + 5
+		ax_count.set_ylim(0, count_axis_max)
+		ax_count.set_yticks(np.arange(0, count_axis_max + 1, 5))
+		# Each bar series uses a separate y-axis, so give each axis headroom for
+		# the shared legend rather than only expanding the activity-count axis.
+		max_distance = max(monthly.bins_distance, default=0)
+		max_elevation = max(monthly.bins_elevation, default=0)
+		ax_distance.set_ylim(0, max_distance * 1.25 if max_distance > 0 else 1)
+		ax_elevation.set_ylim(0, max_elevation * 1.25 if max_elevation > 0 else 1)
+		handles, labels = [], []
+		for axis in (ax_count, ax_distance, ax_elevation):
+			h, l = axis.get_legend_handles_labels()
+			handles.extend(h); labels.extend(l)
+		ax_count.legend(handles, labels, loc="upper left", ncol=3, frameon=False)
+
+		ax_summary = fig.add_subplot(grid[1, 0]); ax_summary.axis("off")
+		ax_summary.set_title("Overview", loc="left", fontweight="bold")
+		summary_rows = [
+			("Activities", f"{len(self.activities):,}"),
+			("Total distance", f"{total_distance / 1000:.1f} km"),
+			("Total elevation gain", f"{total_elevation:.0f} m"),
+			("Total duration", format_time_hours(total_duration, include_seconds=False) + " hours"),
+			("Longest activity", f"{longest.distance / 1000:.1f} km ({longest.date})" if longest else "—"),
+			("Most elevation", f"{mostelevation.elevation:.0f} m ({mostelevation.date})" if mostelevation else "—"),
+		]
+		table = ax_summary.table(cellText=summary_rows, loc="center", cellLoc="left", colLoc="left")
+		table.auto_set_font_size(False); table.set_fontsize(10); table.scale(1, 1.55)
+		for (row, _), cell in table.get_celld().items():
+			if row == 0: cell.set_text_props(weight="bold", color="white"); cell.set_facecolor("#34495e")
+			elif row % 2 == 0: cell.set_facecolor("#eef3f6")
+
+		ax_records = fig.add_subplot(grid[1, 1]); ax_records.axis("off")
+		ax_records.set_title("Records", loc="left", fontweight="bold")
+		record_rows = [[r.rtype_name, f"{r.rtype_distance:g} km", r.time_hms, r.date] for r in sorted(best_records.values(), key=lambda r: r.time)]
+		if not record_rows:
+			record_rows = [["No saved records in this range", "", "", ""]]
+		record_table = ax_records.table(cellText=record_rows, colLabels=["Record", "Distance", "Time", "Date"], loc="center", cellLoc="left", colLoc="left")
+		record_table.auto_set_font_size(False); record_table.set_fontsize(9); record_table.scale(1, 1.35)
+		for (row, _), cell in record_table.get_celld().items():
+			if row == 0: cell.set_text_props(weight="bold", color="white"); cell.set_facecolor("#34495e")
+			elif row % 2 == 0: cell.set_facecolor("#eef3f6")
+
+		# Keep the heatmap full width and give its month rows enough height to
+		# make each hourly cell closer to square. Place the color scale in a
+		# dedicated, narrow axis immediately beside it.
+		heat_layout = grid[2, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
+		ax_heat = fig.add_subplot(heat_layout[0, 0])
+		image = ax_heat.imshow(heat, aspect="auto", interpolation="nearest", cmap="magma")
+		ax_heat.set_title("When You Get Moving", loc="left", fontweight="bold")
+		ax_heat.set_yticks(np.arange(len(months))); ax_heat.set_yticklabels(month_labels)
+		ax_heat.set_xticks(np.arange(24)); ax_heat.set_xticklabels([f"{hour:02d}:00" for hour in range(24)])
+		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
+		fig.colorbar(image, cax=colorbar_axis, label="Activities during the hour")
+
+		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
+		ensure_dir_exists(outputfolder)
+		base = filename_prefix.strip() or "data_portrait"
+		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
+		result_filename = ensure_unique_filename(outputfolder, base) + ".png"
+		outputpath = os.path.join(outputfolder, result_filename)
+		fig.savefig(outputpath, bbox_inches="tight", pad_inches=0.2, dpi=PLOT_DPI)
+		plt.close(fig)
+		self.finish_progress()
 		return outputpath
 
 

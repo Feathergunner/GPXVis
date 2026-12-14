@@ -156,10 +156,14 @@ def run_PortraitBuilder():
 	athletes = DBH.get_all_athletes()
 	selected_athlete_names = [athlete["name"] for athlete in athletes if athlete_ids is None or athlete["id"] in athlete_ids]
 	athlete_name = ", ".join(selected_athlete_names) if selected_athlete_names else "Athlete"
+	type_ids = data.get("type_ids") or None
+	activity_types = DBH.get_all_activitytypes()
+	selected_type_names = [activity_type["name"] for activity_type in activity_types if type_ids is None or activity_type["id"] in [int(type_id) for type_id in type_ids]]
+	activity_type_name = ", ".join(selected_type_names) if selected_type_names else "Activity"
 	date_min = datetime.fromisoformat(data["date_min"]) if data.get("date_min") else None
 	date_max = datetime.fromisoformat(data["date_max"]) if data.get("date_max") else None
 	aim_portrait.set_activities(activities)
-	aim_portrait.set_records(records, athlete_name, date_min, date_max)
+	aim_portrait.set_portrait_data(records, athlete_name, activity_type_name, date_min, date_max)
 	aim_portrait.set_filename_prefix(filename)
 	current_job = aim_portrait
 	current_job.start_progress()
