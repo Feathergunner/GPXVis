@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-import string
 
 import io
+from logging import disable
 import os
 import subprocess
+from gpxpy.geo import distance
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
@@ -673,25 +675,34 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 		self.axes.set_xticks(x_ticks)
 		self.axes.set_xticklabels([MONTHCODES[m-1]+" "+str(y) for (y,m) in self.months], rotation=70)
 
+		# set up y-axes:
 		count_color = "tab:blue"
 		distance_color = "tab:orange"
 		elevation_color = "tab:green"
+		axescolors = [count_color, distance_color, elevation_color]
 
 		ax_count.set_yticks(range(0,int(max(self.bins_count))+5,5))
 		ax_count.set_ylabel("Number of Activities", color=count_color)
 		ax_count.tick_params(axis="y", colors=count_color)
 		ax_count.spines["left"].set_color(count_color)
 		
-		ax_distance.set_yticks(range(0,int(max(self.bins_distance))+20,20))
+		ax_distance.set_yticks(range(0,int(max(self.bins_distance))+10,50))
 		ax_distance.set_ylabel("Total Distance (km)", color=distance_color)
 		ax_distance.tick_params(axis="y", colors=distance_color)
 		ax_distance.spines["right"].set_color(distance_color)
 
-		ax_elevation.set_yticks(range(0,int(max(self.bins_elevation))+250,250))
+		ax_elevation.set_yticks(range(0,int(max(self.bins_elevation))+250,1000))
 		ax_elevation.set_ylabel("Total Elevation gain (m)", color=elevation_color)
 		ax_elevation.tick_params(axis="y", colors=elevation_color)
 		ax_elevation.spines["right"].set_color(elevation_color)
 		ax_elevation.spines["right"].set_position(("outward", 60))
+
+		# add gridlines:
+		axes = [ax_count, ax_distance, ax_elevation]
+		for i in range(len(axes)):
+			ax = axes[i]
+			ax.set_axisbelow(True)
+			ax.yaxis.grid(True, linestyle="--", linewidth=1, alpha=1, color=axescolors[i])
 
 		result_filename = self._construct_plotname(self.bso, filename_prefix)
 		outputfolder = os.path.join(self.bso.outputfolder, SUBFOLDER_GRAPHS)

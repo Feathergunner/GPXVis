@@ -259,6 +259,25 @@ async function runDataPlotterRecords(){
 	monitorProgress();
 }
 
+async function runReviewBuilder() {
+	/*
+	Initiates plotting graph of activity data
+	*/
+	const response = await fetch("/api/plotting/runReviewBuilder", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json"
+		},
+		body: JSON.stringify({
+			activity_ids: getFromSelection("cb_activity_id"),
+			date_min: document.getElementById("inputDateMin").value,
+			date_max: document.getElementById("inputDateMax").value,
+			filename: document.getElementById("input_filename").value
+		})
+	});
+	monitorProgress();
+}
+
 function selectAllActivities(select=true) {
 	checkboxes = document.getElementsByName('cb_activity_id');
  	for(var checkbox in checkboxes){

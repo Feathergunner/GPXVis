@@ -135,6 +135,23 @@ def run_RecordPlotter():
 		"total_progress": 0
 	})
 
+@bp_plotter.route("/api/plotting/runReviewBuilder", methods=["POST"])
+def run_ReviewBuilder():
+	global current_job
+	data = request.get_json()
+	filename = data.get("filename", "")
+	activities = DBH.get_activities_from_query(data, False)
+
+
+	## todo: create multiple cool plots from activities, combine to a sharepic
+
+
+	return jsonify({
+		"current_task": "ReviewBuilder",
+		"current_status": "started",
+		"total_progress": 0
+	})
+
 @bp_plotter.route("/api/plotting/progress")
 def get_computation_progress():
 	global current_job

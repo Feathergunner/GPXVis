@@ -96,8 +96,19 @@ def activity():
 		"activity.html",
 		activity_ids=DBH.get_all_activity_ids_by_date(),
 		athletes=_athletes,
-		default_setting=_defaults
-		)
+		default_setting=_defaults)
+
+@app.route("/review")
+def review():
+	_athletes = DBH.get_all_athletes()
+	_activity_types = DBH.get_all_activitytypes()
+	_defaults = DBH.get_default_settings()
+	return render_template(
+		"review.html",
+		activity_ids=DBH.get_all_activity_ids_by_date(),
+		athletes=_athletes,
+		activity_types=_activity_types,
+		default_setting=_defaults)
 
 @app.route("/records")
 def records():
