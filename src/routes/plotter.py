@@ -1,9 +1,11 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
+import os
 import threading
+from datetime import datetime
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, send_file, abort
 
 from src import AppInputManager as AIM
 from src.database import DatabaseHandler as DBH
@@ -16,6 +18,7 @@ aim_ta = AIM.AppInputManagerTourAnimation()
 aim_ad = AIM.AppInputManagerActivityData()
 aim_rd = AIM.AppInputManagerRecordData()
 aim_bp = AIM.AppInputManagerBarPlot()
+aim_portrait = AIM.AppInputManagerPortrait()
 
 bp_plotter = Blueprint("plotting", __name__)
 
@@ -141,13 +144,30 @@ def run_PortraitBuilder():
 	data = request.get_json()
 	filename = data.get("filename", "")
 	activities = DBH.get_activities_from_query(data, False)
-
-
-	## todo: create multiple cool plots from activities, combine to a sharepic
-
+	activity_ids = [activity.id for activity in activities]
+	athlete_ids = data.get("athlete_ids") or None
+	if isinstance(athlete_ids, list):
+		athlete_ids = [int(athlete_id) for athlete_id in athlete_ids]
+	else:
+		athlete_ids = None
+	# Limit records to the selected date range, athlete(s), and activity type(s)
+	# through the already filtered activity ids.
+	records = DBH.get_recorddata_for_activities(activity_ids, athlete_ids) if activity_ids else []
+	athletes = DBH.get_all_athletes()
+	selected_athlete_names = [athlete["name"] for athlete in athletes if athlete_ids is None or athlete["id"] in athlete_ids]
+	athlete_name = ", ".join(selected_athlete_names) if selected_athlete_names else "Athlete"
+	date_min = datetime.fromisoformat(data["date_min"]) if data.get("date_min") else None
+	date_max = datetime.fromisoformat(data["date_max"]) if data.get("date_max") else None
+	aim_portrait.set_activities(activities)
+	aim_portrait.set_records(records, athlete_name, date_min, date_max)
+	aim_portrait.set_filename_prefix(filename)
+	current_job = aim_portrait
+	current_job.start_progress()
+	thread = threading.Thread(target=aim_portrait.run_portrait_builder)
+	thread.start()
 
 	return jsonify({
-		"current_task": "ReviewBuilder",
+		"current_task": "DataPortrait",
 		"current_status": "started",
 		"total_progress": 0
 	})
@@ -174,6 +194,14 @@ def get_result_path():
 	else:
 		filepath = "unknown"
 
-	return jsonify({
-		"result_filename": filepath
-		})
+	if filepath and filepath != "unknown":
+		return jsonify({"result_filename": "/api/plotting/result_image"})
+	return jsonify({"result_filename": filepath})
+
+@bp_plotter.route("/api/plotting/result_image")
+def get_result_image():
+	global current_job
+	filepath = current_job.outputfilepath if current_job is not None else None
+	if not filepath or not os.path.isfile(filepath):
+		abort(404)
+	return send_file(filepath, mimetype="image/png")

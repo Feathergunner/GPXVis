@@ -269,9 +269,11 @@ async function runPortraitBuilder() {
 			"Content-Type": "application/json"
 		},
 		body: JSON.stringify({
-			activity_ids: getFromSelection("cb_activity_id"),
+			athlete_ids: getFromSelection("athlete_id"),
+			type_ids: getFromSelection("type_id"),
 			date_min: document.getElementById("inputDateMin").value,
 			date_max: document.getElementById("inputDateMax").value,
+			use_unkown_date: document.getElementById("checkUnknownDate").checked,
 			filename: document.getElementById("input_filename").value
 		})
 	});

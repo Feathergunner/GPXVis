@@ -182,6 +182,14 @@ def get_activities_from_query(data, consider_gps):
 	date_min = data.get("date_min", "")
 	date_max = data.get("date_max", "")
 	use_unkown_date = data.get("use_unkown_date", "")
+	# Browser date inputs provide YYYY-MM-DD strings. Convert the inclusive
+	# selected range to the half-open interval used by get_activities_by_.
+	if date_min:
+		date_min = datetime.datetime.fromisoformat(date_min)
+	if date_max:
+		date_max = datetime.datetime.fromisoformat(date_max) + datetime.timedelta(days=1)
+	if isinstance(use_unkown_date, str):
+		use_unkown_date = use_unkown_date.lower() == "true"
 
 	activities = get_activities_by_(athlete_ids=athlete_ids, activitytype_ids=type_ids, date_min=date_min, date_max=date_max, use_unkown_date=use_unkown_date)
 
@@ -324,6 +332,14 @@ def get_recorddata_by_(
 		query = query.where(
 			RecordData.athlete_id.in_(athlete_ids))
 
+	records = db.session.execute(query).scalars().all()
+	return [RecordDataDTO(record) for record in records]
+
+def get_recorddata_for_activities(activity_ids:list, athlete_ids:list|None=None) -> list:
+	"""Return record DTOs for the selected activities, optionally by athlete."""
+	query = db.select(RecordData).where(RecordData.activity_id.in_(activity_ids))
+	if athlete_ids is not None:
+		query = query.where(RecordData.athlete_id.in_(athlete_ids))
 	records = db.session.execute(query).scalars().all()
 	return [RecordDataDTO(record) for record in records]
 
