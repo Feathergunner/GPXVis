@@ -78,16 +78,16 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
   - [x] Lineplot/barplot/scatterplot depending on data.
   - [x] Meaningful colors.
 - [ ] Generate distribution plots (e.g. barplot of activity-lengths quantities in 5km-bins)
-- [ ] Generate sharepic-style reviews of activities.
 - [ ] Progress bar for uploading activities.
 - [ ] Improve Activity Page:
-  - [ ] Directly plot tour animation from activity view.
   - [ ] Link from other pages to activity view wherever activities are listed.
+  - [x] Directly link plotting functionality from activity view.
   - [x] Preview image of activity on map (Generate preview image during GPX-file upload).
 - [ ] Track personal records on activities:
   - [ ] Display segments on maps.
   - [x] Improve record list: restrict displayed records, enable sorting.
   - [x] Plot record graphs.
+- [x] Generate sharepic-style reviews of activities.
 - [x] Overview Page for Activities
 - [x] Labels for animations.
 - [x] More options for creating animations (multiple activities at once, zoomed-in map).
