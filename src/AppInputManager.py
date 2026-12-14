@@ -186,7 +186,7 @@ class AppInputManagerRecordData(AppInputManagerActivityData):
 		return self.outputfilepath
 
 class AppInputManagerPortrait(AppInputManager):
-	"""Build a single shareable data portrait image for a selection of activities."""
+	"""Build a data portrait image in sharepic-style for a selection of activities."""
 	def __init__(self):
 		super().__init__("DataPortrait", 1)
 		self.records = []

@@ -2,12 +2,10 @@
 # -*- coding: utf-8 -*-import string
 
 import io
-from logging import disable
 import os
 import subprocess
 from collections import defaultdict
 from datetime import datetime, timedelta
-from gpxpy.geo import distance
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
@@ -22,7 +20,7 @@ from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_va
 
 from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS
+from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS, SUBFOLDER_PORTRAIT
 
 MONTHCODES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dez"]
 
@@ -844,7 +842,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
 		fig.colorbar(image, cax=colorbar_axis, label="Activities during the hour")
 
-		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
+		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_PORTRAIT)
 		ensure_dir_exists(outputfolder)
 		base = filename_prefix.strip() or "data_portrait"
 		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
