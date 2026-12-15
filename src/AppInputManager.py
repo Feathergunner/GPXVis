@@ -147,6 +147,36 @@ class AppInputManagerBarPlot(AppInputManager):
 		self.finish_progress()
 		return self.outputfilepath
 
+class AppInputManagerDistancePlot(AppInputManager):
+	"""Manage either distance trend or distance distribution plotting."""
+	def __init__(self):
+		super().__init__("AppInputManagerDistancePlot", 1)
+		self.plot_type = "trend"
+		self.date_min = None
+		self.date_max = None
+
+	def set_plot_type(self, plot_type:str):
+		if plot_type not in ("trend", "distribution"):
+			raise ValueError("Unknown distance plot type")
+		self.plot_type = plot_type
+
+	def set_date_range(self, date_min=None, date_max=None):
+		self.date_min = date_min
+		self.date_max = date_max
+
+	def run_plotter(self):
+		activities = [Plotter.Activity(activity, []) for activity in self.activities]
+		if self.plot_type == "trend":
+			plotter = Plotter.ActivityDistanceTrendPlotter(activities, self.date_min, self.date_max)
+			prefix = "distance_trend_" + self.filename_prefix
+		else:
+			plotter = Plotter.ActivityDistanceDistributionPlotter(activities)
+			prefix = "distance_distribution_" + self.filename_prefix
+		self.add_task_child(plotter)
+		self.outputfilepath = plotter.plot_data(filename_prefix=prefix)
+		self.finish_progress()
+		return self.outputfilepath
+
 class AppInputManagerRecordData(AppInputManagerActivityData):
 	def __init__(self):
 		AppInputManager.__init__(self, "AppInputManagerRecordData", 1)

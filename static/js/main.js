@@ -239,6 +239,21 @@ async function runBarPlotter() {
 	monitorProgress();
 }
 
+async function runDistancePlotter(plotType) {
+	const response = await fetch("/api/plotting/runDistancePlotter", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			activity_ids: getFromSelection("cb_activity_id"),
+			plot_type: plotType,
+			date_min: document.getElementById("inputDateMin").value,
+			date_max: document.getElementById("inputDateMax").value,
+			filename: document.getElementById("input_filename").value
+		})
+	});
+	monitorProgress();
+}
+
 async function runDataPlotterRecords(){
 	/*
 	Initiates the RouteProfilePlotter for record data
