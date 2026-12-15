@@ -710,6 +710,93 @@ class ActivityAggregatedPlotter(ActivityPlotter):
 		return outputpath
 
 
+class ActivityDistanceTrendPlotter(ActivityPlotter):
+	"""Plot monthly distance totals with a trailing seven-day daily average."""
+	def __init__(self, activities:list, date_min=None, date_max=None):
+		self.date_min = date_min
+		self.date_max = date_max
+		super().__init__(activities)
+
+	def plot_data(self, filename_prefix:str="") -> str:
+		dated = [a for a in self.activities if a.activity_dto.datetime is not None]
+		if not dated:
+			raise ValueError("No dated activities available for the distance trend plot.")
+		first_activity_day = min(a.activity_dto.datetime.date() for a in dated)
+		last_activity_day = max(a.activity_dto.datetime.date() for a in dated)
+		first_day = self.date_min or first_activity_day.replace(month=1, day=1)
+		last_day = self.date_max or last_activity_day
+		day_count = (last_day - first_day).days + 1
+		daily_distance = np.zeros(day_count)
+		monthly_distance = defaultdict(float)
+		for activity in dated:
+			activity_date = activity.activity_dto.datetime.date()
+			if activity_date < first_day or activity_date > last_day:
+				continue
+			daily_distance[(activity_date - first_day).days] += (activity.activity_dto.distance or 0) / 1000
+			monthly_distance[(activity_date.year, activity_date.month)] += (activity.activity_dto.distance or 0) / 1000
+		moving_average = np.array([
+			daily_distance[max(0, i - 6):i + 1].sum()
+			for i in range(day_count)
+		])
+
+		month_keys = []
+		month_cursor = first_day.replace(day=1)
+		last_month = last_day.replace(day=1)
+		while month_cursor <= last_month:
+			month_keys.append((month_cursor.year, month_cursor.month))
+			if month_cursor.month == 12:
+				month_cursor = month_cursor.replace(year=month_cursor.year + 1, month=1)
+			else:
+				month_cursor = month_cursor.replace(month=month_cursor.month + 1)
+		month_dates = [datetime(year, month, 15) for year, month in month_keys]
+		month_values = [monthly_distance.get(key, 0) for key in month_keys]
+		fig, ax_distance = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
+		ax_distance.bar(month_dates, month_values, width=20, color="tab:blue", alpha=0.75, label="Monthly distance")
+		days = [first_day + timedelta(days=i) for i in range(day_count)]
+		ax_distance.plot(days, moving_average, color="tab:orange", linewidth=2, label="Trailing 7-day distance")
+		activity_dates = [activity.activity_dto.datetime for activity in dated]
+		activity_distances = [(activity.activity_dto.distance or 0) / 1000 for activity in dated]
+		ax_distance.scatter(activity_dates, activity_distances, color="red", s=28, alpha=0.8,
+			label="Individual activities", zorder=4)
+		ax_distance.set_ylabel("Distance (km for bars; km/week for line)")
+		ax_distance.set_title("Monthly Distance and Trailing 7-Day Distance")
+		ax_distance.set_xlabel("Date")
+		ax_distance.grid(axis="y", linestyle="--", alpha=0.35)
+		fig.autofmt_xdate(rotation=45)
+		handles, labels = ax_distance.get_legend_handles_labels()
+		ax_distance.legend(handles, labels, loc="upper left")
+		self.figure = fig
+		self.axes = ax_distance
+		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
+		result_filename = ensure_unique_filename(outputfolder, (filename_prefix or "distance_trend") + "_distance_trend")
+		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+
+
+class ActivityDistanceDistributionPlotter(ActivityPlotter):
+	"""Plot activity counts in five-kilometre distance bins."""
+	def plot_data(self, filename_prefix:str="") -> str:
+		distances_km = [a.activity_dto.distance / 1000 for a in self.activities if a.activity_dto.distance is not None]
+		max_distance = max(distances_km, default=0)
+		bin_count = max(1, int(np.ceil(max_distance / 5)))
+		bin_edges = np.arange(bin_count + 1) * 5
+		counts, _ = np.histogram(distances_km, bins=bin_edges)
+		fig, ax = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
+		positions = np.arange(bin_count)
+		ax.bar(positions, counts, width=0.9, color="tab:blue")
+		ax.set_xticks(positions)
+		ax.set_xticklabels([f"{i * 5}–{(i + 1) * 5} km" for i in positions], rotation=45, ha="right")
+		ax.set_xlabel("Activity distance")
+		ax.set_ylabel("Number of activities")
+		ax.set_title("Activity Distance Distribution (5 km bins)")
+		ax.set_ylim(bottom=0, top=max(1, max(counts, default=0) * 1.12))
+		ax.grid(axis="y", linestyle="--", alpha=0.35)
+		self.figure = fig
+		self.axes = ax
+		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
+		result_filename = ensure_unique_filename(outputfolder, (filename_prefix or "distance_distribution") + "_distance_bins")
+		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+
+
 class ActivityDataPortraitPlotter(ActivityPlotter):
 	"""Create a shareable image summarizing one athlete and activity type."""
 	def __init__(self, activities:list, records:list, athlete_name:str, activity_type_name:str,
@@ -760,9 +847,9 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		months = monthly.months
 		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in months]
 		heat = np.array([[by_month_hour.get((year, month, hour), 0) for hour in range(24)] for year, month in months])
-		heatmap_height = max(4.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(16, 10 + heatmap_height), constrained_layout=True)
-		grid = fig.add_gridspec(3, 2, height_ratios=[4.0, 2.4, heatmap_height])
+		heatmap_height = max(6.0, len(months) * 0.28)
+		fig = plt.figure(figsize=(16, 14 + heatmap_height), constrained_layout=True)
+		grid = fig.add_gridspec(5, 2, height_ratios=[3,3,3, 2, heatmap_height])
 		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
 		fig.suptitle(
 			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}",
@@ -803,7 +890,86 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			handles.extend(h); labels.extend(l)
 		ax_count.legend(handles, labels, loc="upper left", ncol=3, frameon=False)
 
-		ax_summary = fig.add_subplot(grid[1, 0]); ax_summary.axis("off")
+		# Distance-only view: monthly totals, seven-day rolling distance, and
+		# individual activities, alongside their 5 km distance distribution.
+		dated_activities = [a for a in self.activities if a.activity_dto.datetime is not None]
+		if dated_activities:
+			first_activity_day = min(a.activity_dto.datetime.date() for a in dated_activities)
+			last_activity_day = max(a.activity_dto.datetime.date() for a in dated_activities)
+			trend_start = self.date_min.date() if isinstance(self.date_min, datetime) else self.date_min
+			trend_end = self.date_max.date() if isinstance(self.date_max, datetime) else self.date_max
+			trend_start = trend_start or first_activity_day.replace(month=1, day=1)
+			trend_end = trend_end or last_activity_day
+			trend_days_count = max(1, (trend_end - trend_start).days + 1)
+			daily_distances = np.zeros(trend_days_count)
+			month_distances = defaultdict(float)
+			for activity in dated_activities:
+				activity_date = activity.activity_dto.datetime.date()
+				if trend_start <= activity_date <= trend_end:
+					distance_km = (activity.activity_dto.distance or 0) / 1000
+					daily_distances[(activity_date - trend_start).days] += distance_km
+					month_distances[(activity_date.year, activity_date.month)] += distance_km
+			trend_values = np.array([
+				daily_distances[max(0, day - 6):day + 1].sum()
+				for day in range(trend_days_count)
+			])
+			trend_dates = [trend_start + timedelta(days=day) for day in range(trend_days_count)]
+			trend_months = []
+			month_cursor = trend_start.replace(day=1)
+			while month_cursor <= trend_end.replace(day=1):
+				trend_months.append((month_cursor.year, month_cursor.month))
+				month_cursor = month_cursor.replace(year=month_cursor.year + (month_cursor.month == 12), month=(month_cursor.month % 12) + 1)
+			trend_month_dates = [datetime(year, month, 15) for year, month in trend_months]
+			trend_month_values = [month_distances.get(key, 0) for key in trend_months]
+		else:
+			trend_dates, trend_values, trend_month_dates, trend_month_values = [], [], [], []
+
+		ax_trend = fig.add_subplot(grid[1, :])
+		ax_trend.bar(trend_month_dates, trend_month_values, width=20, color="tab:blue", alpha=0.65, label="Monthly total distance")
+		if trend_dates:
+			ax_trend.plot(trend_dates, trend_values, color="tab:orange", linewidth=1.6, label="Trailing 7-day distance")
+			ax_trend.scatter([a.activity_dto.datetime for a in dated_activities],
+				[(a.activity_dto.distance or 0) / 1000 for a in dated_activities],
+				color="red", s=20, alpha=0.8, label="Individual activities", zorder=4)
+		ax_trend.set_title("Distance over time", loc="left", fontweight="bold")
+		ax_trend.set_ylabel("Distance (km)")
+		ax_trend.grid(axis="y", linestyle="--", alpha=0.3)
+		ax_trend.legend(loc="upper left", fontsize=8)
+		ax_trend.tick_params(axis="x", labelrotation=35)
+
+		ax_distribution = fig.add_subplot(grid[2, 0])
+		distance_values = [(a.activity_dto.distance or 0) / 1000 for a in self.activities if a.activity_dto.distance is not None]
+		max_distance_km = max(distance_values, default=0)
+		distance_bin_count = max(1, int(np.ceil(max_distance_km / 5)))
+		distance_bins = np.arange(distance_bin_count + 1) * 5
+		distance_counts, _ = np.histogram(distance_values, bins=distance_bins)
+		bin_positions = np.arange(distance_bin_count)
+		ax_distribution.bar(bin_positions, distance_counts, width=0.9, color="tab:purple")
+		ax_distribution.set_xticks(bin_positions)
+		ax_distribution.set_xticklabels([f"{i * 5}–{(i + 1) * 5}" for i in bin_positions], rotation=35, ha="right")
+		ax_distribution.set_title("Activity distance distribution", loc="left", fontweight="bold")
+		ax_distribution.set_xlabel("Distance (km)")
+		ax_distribution.set_ylabel("Activities")
+		ax_distribution.grid(axis="y", linestyle="--", alpha=0.3)
+
+		ax_elevation_distribution = fig.add_subplot(grid[2, 1])
+		elevation_values = [max(0, int(a.activity_dto.elevation or 0)) for a in self.activities if a.activity_dto.elevation is not None]
+		elevation_bin_indices = [max(0, int(np.ceil(elevation / 100)) - 1) for elevation in elevation_values]
+		elevation_bin_count = max(1, max(elevation_bin_indices, default=0) + 1)
+		elevation_counts = np.bincount(elevation_bin_indices, minlength=elevation_bin_count)
+		elevation_positions = np.arange(elevation_bin_count)
+		ax_elevation_distribution.bar(elevation_positions, elevation_counts, width=0.9, color="tab:green")
+		ax_elevation_distribution.set_xticks(elevation_positions)
+		ax_elevation_distribution.set_xticklabels([
+			"0–100" if i == 0 else f"{i * 100 + 1}–{(i + 1) * 100}"
+			for i in elevation_positions
+		], rotation=35, ha="right")
+		ax_elevation_distribution.set_title("Activity elevation gain distribution", loc="left", fontweight="bold")
+		ax_elevation_distribution.set_xlabel("Elevation gain (m)")
+		ax_elevation_distribution.set_ylabel("Activities")
+		ax_elevation_distribution.grid(axis="y", linestyle="--", alpha=0.3)
+
+		ax_summary = fig.add_subplot(grid[3, 0]); ax_summary.axis("off")
 		ax_summary.set_title("Overview", loc="left", fontweight="bold")
 		summary_rows = [
 			("Activities", f"{len(self.activities):,}"),
@@ -819,7 +985,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			if row == 0: cell.set_text_props(weight="bold", color="white"); cell.set_facecolor("#34495e")
 			elif row % 2 == 0: cell.set_facecolor("#eef3f6")
 
-		ax_records = fig.add_subplot(grid[1, 1]); ax_records.axis("off")
+		ax_records = fig.add_subplot(grid[3, 1]); ax_records.axis("off")
 		ax_records.set_title("Records", loc="left", fontweight="bold")
 		record_rows = [[r.rtype_name, f"{r.rtype_distance:g} km", r.time_hms, r.date] for r in sorted(best_records.values(), key=lambda r: r.time)]
 		if not record_rows:
@@ -833,7 +999,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		# Keep the heatmap full width and give its month rows enough height to
 		# make each hourly cell closer to square. Place the color scale in a
 		# dedicated, narrow axis immediately beside it.
-		heat_layout = grid[2, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
+		heat_layout = grid[4, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		image = ax_heat.imshow(heat, aspect="auto", interpolation="nearest", cmap="magma")
 		ax_heat.set_title("When You Get Moving", loc="left", fontweight="bold")

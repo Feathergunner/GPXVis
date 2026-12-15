@@ -18,6 +18,7 @@ aim_ta = AIM.AppInputManagerTourAnimation()
 aim_ad = AIM.AppInputManagerActivityData()
 aim_rd = AIM.AppInputManagerRecordData()
 aim_bp = AIM.AppInputManagerBarPlot()
+aim_distance = AIM.AppInputManagerDistancePlot()
 aim_portrait = AIM.AppInputManagerPortrait()
 
 bp_plotter = Blueprint("plotting", __name__)
@@ -106,6 +107,26 @@ def run_BarPlotter():
 	thread.start()
 	return jsonify({
 		"current_task": "BarPlotter",
+		"current_status": "started",
+		"total_progress": 0
+	})
+
+@bp_plotter.route("/api/plotting/runDistancePlotter", methods=["POST"])
+def run_DistancePlotter():
+	global current_job
+	data = request.get_json()
+	aim_distance.set_activities(DBH.get_activities_by_ids(data.get("activity_ids", [])))
+	aim_distance.set_filename_prefix(data.get("filename", ""))
+	aim_distance.set_plot_type(data.get("plot_type", "trend"))
+	date_min = datetime.fromisoformat(data["date_min"]).date() if data.get("date_min") else None
+	date_max = datetime.fromisoformat(data["date_max"]).date() if data.get("date_max") else None
+	aim_distance.set_date_range(date_min, date_max)
+	current_job = aim_distance
+	current_job.start_progress()
+	thread = threading.Thread(target=aim_distance.run_plotter)
+	thread.start()
+	return jsonify({
+		"current_task": "DistancePlotter",
 		"current_status": "started",
 		"total_progress": 0
 	})
