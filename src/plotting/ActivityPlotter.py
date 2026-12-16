@@ -763,6 +763,9 @@ class ActivityDistanceTrendPlotter(ActivityPlotter):
 			edgecolor="black", linewidth=0.5, label="Monthly total distance")
 		if trend_month_dates:
 			axes.set_xlim(trend_month_dates[0]-timedelta(days=7), trend_month_dates[-1]+timedelta(days=trend_month_widths[-1]+7))
+			month_midpoints = [start + timedelta(days=width / 2) for start, width in zip(trend_month_dates, trend_month_widths)]
+			axes.set_xticks(month_midpoints)
+			axes.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in trend_months])
 		if trend_dates:
 			axes.plot(trend_dates, trend_values, color="tab:orange", linewidth=1.6, label="Trailing 7-day distance")
 			axes.scatter([a.activity_dto.datetime for a in dated_activities],
