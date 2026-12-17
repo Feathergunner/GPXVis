@@ -4,8 +4,10 @@
 import io
 import os
 import subprocess
+import calendar
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 import numpy as np
 import matplotlib as mpl
 from matplotlib import pyplot as plt
@@ -587,6 +589,156 @@ class ActivityPlotter(SubTask):
 		axes.set_xlabel(so.key_x.get_label_with_unit())
 		axes.set_ylabel(so.key_y.get_label_with_unit())
 
+	def _setup_plot_axes_adaptive(self, so:GraphSpecificationObject|AggregatedPlotSpecificationObject, axes=None, bounds_x=(None, None)):
+		"""Set axes using rounded numeric ticks, with 5–10 ticks where possible."""
+		if axes is None:
+			axes = self.axes
+
+		def setup_axis(axis_spec, data_min, data_max, is_x:bool):
+			axis_min = max(data_min, axis_spec.range_min) if axis_spec.range_min is not None else data_min
+			axis_max = min(data_max, axis_spec.range_max) if axis_spec.range_max is not None else data_max
+
+			# plots are wide, so more steps on x-axis than on y-axis
+			if is_x:
+				optimal_stepnum = 10
+			else:
+				optimal_stepnum = 5
+
+			# Preserve date axes as dates; their useful tick intervals are calendar
+			# based and are handled separately from numeric measurements.
+			if isinstance(axis_min, (datetime, date)):
+				is_date_only = isinstance(axis_min, date) and not isinstance(axis_min, datetime)
+				start = datetime.combine(axis_min, datetime.min.time()) if is_date_only else axis_min
+				end = datetime.combine(axis_max, datetime.min.time()) if is_date_only else axis_max
+				axis_diff = end - start
+
+				def add_months(value:datetime, month_count:int) -> datetime:
+					month_index = value.year * 12 + value.month - 1 + month_count
+					year, month_index = divmod(month_index, 12)
+					month = month_index + 1
+					day = min(value.day, calendar.monthrange(year, month)[1])
+					return value.replace(year=year, month=month, day=day)
+
+				# Select a readable fixed interval from the complete displayed span.
+				if axis_diff <= timedelta(minutes=60):
+					step_kind, step_size = "minute", 10
+				elif axis_diff <= timedelta(minutes=180):
+					step_kind, step_size = "minute", 15
+				elif axis_diff <= timedelta(minutes=360):
+					step_kind, step_size = "minute", 30
+				elif axis_diff <= timedelta(hours=24):
+					step_kind, step_size = "hour", 1
+				elif axis_diff <= timedelta(days=14):
+					step_kind, step_size = "day", 1
+				elif end <= add_months(start, 2):
+					step_kind, step_size = "week", 1
+				elif end <= add_months(start, 6):
+					step_kind, step_size = "week", 2
+				elif end <= add_months(start, 24):
+					step_kind, step_size = "month", 1
+				elif end <= add_months(start, 60):
+					step_kind, step_size = "month", 6
+				else:
+					step_kind, step_size = "year", 1
+
+				# Align the first tick to a natural boundary, then advance by the
+				# selected interval until the last tick covers the data maximum.
+				if step_kind == "minute":
+					first_tick = start.replace(minute=(start.minute // step_size) * step_size, second=0, microsecond=0)
+					advance = lambda value: value + timedelta(minutes=step_size)
+				elif step_kind == "hour":
+					first_tick = start.replace(minute=0, second=0, microsecond=0)
+					advance = lambda value: value + timedelta(hours=step_size)
+				elif step_kind == "day":
+					first_tick = start.replace(hour=0, minute=0, second=0, microsecond=0)
+					advance = lambda value: value + timedelta(days=step_size)
+				elif step_kind == "week":
+					week_start = start - timedelta(days=start.weekday())
+					first_tick = week_start.replace(hour=0, minute=0, second=0, microsecond=0)
+					advance = lambda value: value + timedelta(weeks=step_size)
+				elif step_kind == "month":
+					month_number = ((start.month - 1) // step_size) * step_size + 1
+					first_tick = start.replace(month=month_number, day=1, hour=0, minute=0, second=0, microsecond=0)
+					advance = lambda value: add_months(value, step_size)
+				else:
+					first_tick = start.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+					advance = lambda value: value.replace(year=value.year + step_size)
+
+				datetime_ticks = [first_tick]
+				while datetime_ticks[-1] < end:
+					datetime_ticks.append(advance(datetime_ticks[-1]))
+				ticks = [tick.date() for tick in datetime_ticks] if is_date_only else datetime_ticks
+				limits = (ticks[0], ticks[-1])
+				labels = [axis_spec.format(value) for value in ticks]
+			else:
+				low = float(get_sanitized_value(axis_min))
+				high = float(get_sanitized_value(axis_max))
+				span = high - low
+				if span <= 0:
+					ticks = [low]
+					limits = (low - 0.05, high + 0.05) if low == 0 else (low * 0.95, high * 1.05)
+					precision = 0
+				else:
+					# Aim for roughly [optimal_stepnum] tick marks, then build candidate steps
+					# from familiar 1, 2, 2.5, and 5 multiples of powers of ten.
+					# This gives steps such as 0.5, 2, 5, 25, and 1000 as the data
+					# range changes scale.
+					raw_step = span / optimal_stepnum
+					base_exponent = int(np.floor(np.log10(raw_step)))
+					candidates = set()
+					for exponent in range(base_exponent - 2, base_exponent + 3):
+						magnitude = 10 ** exponent
+						for multiplier in (1, 2, 2.5, 5):
+							candidates.add(multiplier * magnitude)
+
+					options = []
+					for step in candidates:
+						# Round the lower bound down and upper bound up to step
+						# multiples. Thus data from 2 to 42 with a step of 5 gives
+						# tick bounds 0 and 45, instead of clipping the data range.
+						tick_min = np.floor(low / step) * step
+						tick_max = np.ceil(high / step) * step
+						if tick_max <= tick_min:
+							tick_max = tick_min + step
+						count = int(round((tick_max - tick_min) / step)) + 1
+						extension = (low - tick_min) + (tick_max - high)
+						valid_count = 3 <= count <= 30
+						# Score candidates in this order:
+						# 1. Prefer 5–10 ticks whenever such a step exists.
+						# 2. Within that range, prefer a count near eight.
+						# 3. If equally close, prefer less extra range beyond data.
+						# 4. Finally, prefer the smaller step for a denser scale.
+						score = (not valid_count, abs(count - optimal_stepnum), extension / span, step)
+						options.append((score, step, tick_min, tick_max, count))
+
+					# Use the best-scoring step to create evenly spaced ticks and
+					# make the axis limits match their rounded end points.
+					_, step, tick_min, tick_max, count = min(options, key=lambda option: option[0])
+					precision = max(0, -Decimal(f"{step:.15g}").normalize().as_tuple().exponent)
+					ticks = [round(tick_min + i * step, precision) for i in range(count)]
+					limits = (tick_min, tick_max)
+				# Numeric labels follow the chosen tick step, rather than the
+				# axis formatter's data precision. Steps >= 1 use integers; smaller
+				# steps retain only the decimal places needed to express that step.
+				labels = [f"{0 if value == 0 else value:.{precision}f}" for value in ticks]
+
+			if is_x:
+				axes.set_xlim(*limits)
+				axes.set_xticks(ticks, labels, rotation=20)
+				axes.set_xlabel(axis_spec.get_label_with_unit())
+			else:
+				axes.set_ylim(*limits)
+				axes.set_yticks(ticks, labels)
+				axes.set_ylabel(axis_spec.get_label_with_unit())
+
+		if bounds_x[0] is not None:
+			self.min_x = min(bounds_x[0], self.min_x)
+		if bounds_x[1] is not None:
+			self.max_x = max(bounds_x[1], self.max_x)
+
+		setup_axis(so.key_x, self.min_x, self.max_x, True)
+		setup_axis(so.key_y, self.min_y, self.max_y, False)
+
 	def _setup_colorbar(self, pso:DataPlotSpecificationObject, axes=None):
 		if not pso.key_color.color_cont:
 			return
@@ -714,10 +866,12 @@ class AggregatedActivityPlotter(ActivityPlotter):
 		self.min_y = min([activity.ys[0] for activity in self.activities])
 		self.max_y = max([activity.ys[0] for activity in self.activities])
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, min_x, max_x) -> None:
 		self.cm = CM.ColorManager(self, self.apso)
 		self._construct_plotdata()
-		self._setup_plot_axes(self.apso, axes)
+		self._setup_plot_axes_adaptive(self.apso, axes, (min_x, max_x))
+		# adjust y-axis label:
+		axes.set_ylabel("Cumulative activity "+self.apso.key_y.get_label_with_unit())
 
 		# plot data:
 		xs = [act.xs for act in self.activities]
@@ -759,7 +913,7 @@ class ActivityBarPlotter(ActivityPlotter):
 		for (year, month) in self.months:
 			if (year,month) in months_with_activities:
 				self.bins_count.append(len(months_with_activities[(year, month)]))
-				self.bins_distance.append(sum([act.activity_dto.distance for act in months_with_activities[(year, month)]])/1000)
+				self.bins_distance.append(sum([act.activity_dto.distance_km for act in months_with_activities[(year, month)]]))
 				self.bins_elevation.append(sum([act.activity_dto.elevation for act in months_with_activities[(year, month)]]))
 			else:
 				self.bins_count.append(0)
@@ -785,7 +939,7 @@ class ActivityBarPlotter(ActivityPlotter):
 		ax_count.set_ylabel("Number of Activities", color="tab:blue")
 		ax_distance.set_ylabel("Distance (km)", color="tab:orange")
 		ax_elevation.set_ylabel("Elevation gain (m)", color="tab:green")
-		ax_count.set_title("Monthly activity")
+		ax_count.set_title("Monthly activity", loc="left", fontweight="bold")
 		ax_count.grid(axis="y", linestyle="--", alpha=0.35)
 		max_count = max(self.bins_count, default=0)
 		ax_count.set_ylim(0, max_count*1.25 if max_count > 0 else 1)
@@ -835,7 +989,7 @@ class ActivityDistanceTrendPlotter(ActivityPlotter):
 			for activity in dated_activities:
 				activity_date = activity.activity_dto.datetime.date()
 				if trend_start <= activity_date <= trend_end:
-					distance_km = (activity.activity_dto.distance or 0) / 1000
+					distance_km = (activity.activity_dto.distance_km or 0)
 					daily_distances[(activity_date - trend_start).days] += distance_km
 					month_distances[(activity_date.year, activity_date.month)] += distance_km
 			trend_values = np.array([
@@ -863,7 +1017,7 @@ class ActivityDistanceTrendPlotter(ActivityPlotter):
 		if trend_dates:
 			axes.plot(trend_dates, trend_values, color="tab:orange", linewidth=1.6, label="Trailing 7-day distance")
 			axes.scatter([a.activity_dto.datetime for a in dated_activities],
-				[(a.activity_dto.distance or 0) / 1000 for a in dated_activities],
+				[(a.activity_dto.distance_km or 0) for a in dated_activities],
 				color="red", s=20, alpha=0.8, label="Individual activities", zorder=4)
 		axes.set_title("Distance over time", loc="left", fontweight="bold")
 		axes.set_ylabel("Distance (km)")
@@ -907,7 +1061,7 @@ class ActivityDistributionPlotter(ActivityPlotter):
 
 	def construct_plot(self, axes) -> None:
 		if self.type == "DISTANCE":
-			data = [a.activity_dto.distance / 1000 for a in self.activities if a.activity_dto.distance is not None]
+			data = [a.activity_dto.distance_km for a in self.activities]
 		elif self.type == "ELEVATION":
 			data = [max(0, int(a.activity_dto.elevation or 0)) for a in self.activities if a.activity_dto.elevation is not None]
 		binsize = ActivityDistributionPlotter.bin_sizes[self.type]
@@ -954,7 +1108,6 @@ class ActivityTimeHeatMapPlotter(ActivityPlotter):
 
 		heat = np.array([[by_month_hour.get((year, month, hour), 0) for hour in range(24)] for year, month in months])
 		image = axes.imshow(heat, aspect="auto", interpolation="nearest", cmap="magma")
-		axes.set_title("When You Get Moving", loc="left", fontweight="bold")
 		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in months]
 		axes.set_yticks(np.arange(len(months))); axes.set_yticklabels(month_labels)
 		axes.set_xticks(np.arange(24)); axes.set_xticklabels([f"{hour:02d}:00" for hour in range(24)])
@@ -1004,11 +1157,12 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		adtp = ActivityDistanceTrendPlotter(self.activities, self.date_min, self.date_max)
 		adtp.construct_plot(ax_trend)
 
-		# summed up distances during the year:
+		# cumulative distances during the year:
 		ax_aggregated_distance = fig.add_subplot(grid[2,:])
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS)
 		aap = AggregatedActivityPlotter(self.activities, apso)
-		aap.construct_plot(ax_aggregated_distance)
+		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)
+		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold")
 
 		# plot activity distribution by distance:
 		ax_distribution_distance = fig.add_subplot(grid[3, 0])
@@ -1021,13 +1175,11 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		adp_elevation.construct_plot(ax_distribution_elevation)
 
 		# summary table:
-		total_distance = sum(a.activity_dto.distance or 0 for a in self.activities)
+		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
 		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
 		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
-		valid_distance = [a.activity_dto for a in self.activities if a.activity_dto.distance is not None]
-		valid_elevation = [a.activity_dto for a in self.activities if a.activity_dto.elevation is not None]
-		longest = max(valid_distance, key=lambda a: a.distance) if valid_distance else None
-		mostelevation = max(valid_elevation, key=lambda a: a.elevation) if valid_elevation else None
+		longest = max([a.activity_dto for a in self.activities], key=lambda a: a.distance_km)
+		mostelevation = max([a.activity_dto for a in self.activities], key=lambda a: a.elevation)
 		str_diff_count = ""
 		str_diff_dist = ""
 		str_diff_elevation = ""
@@ -1039,8 +1191,8 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			diff_sign = "+" if diff_count >= 0 else "-"
 			str_diff_count = " ("+diff_sign+f"{diff_count:,})"
 
-			reference_distance = sum(a.activity_dto.distance or 0 for a in self.activities_reference)
-			distance_difference = (total_distance - reference_distance) / 1000
+			reference_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities_reference)
+			distance_difference = (total_distance - reference_distance)
 			distance_sign = "+" if distance_difference >= 0 else "-"
 			str_diff_dist = f" ({distance_sign}{abs(distance_difference):.1f} km)"
 			reference_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities_reference)
@@ -1051,9 +1203,9 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			duration_difference = total_duration - reference_duration
 			duration_sign = "+" if duration_difference >= 0 else "-"
 			str_diff_duration = f" ({duration_sign}{format_time_hours(abs(duration_difference), include_seconds=False)} hours)"
-			longest_reference = max((act.activity_dto.distance for act in self.activities_reference if act.activity_dto.distance is not None), default=None)
+			longest_reference = max((act.activity_dto.distance_km for act in self.activities_reference), default=None)
 			if longest is not None and longest_reference is not None:
-				longest_difference = (longest.distance - longest_reference) / 1000
+				longest_difference = (longest.distance_km - longest_reference)
 				longest_sign = "+" if longest_difference >= 0 else "-"
 				str_diff_longest = f" ({longest_sign}{abs(longest_difference):.1f} km)"
 			mostelevation_reference = max((act.activity_dto.elevation for act in self.activities_reference if act.activity_dto.elevation is not None), default=None)
@@ -1066,10 +1218,10 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		ax_summary.set_title("Overview", loc="left", fontweight="bold")
 		summary_rows = [
 			("Activities", f"{len(self.activities):,}"+str_diff_count),
-			("Total distance", f"{total_distance / 1000:.1f} km"+str_diff_dist),
+			("Total distance", f"{total_distance:.1f} km"+str_diff_dist),
 			("Total elevation gain", f"{total_elevation:.0f} m"+str_diff_elevation),
 			("Total duration", format_time_hours(total_duration, include_seconds=False) + " hours"+str_diff_duration),
-			("Longest activity", f"{longest.distance / 1000:.1f} km ({longest.date})"+str_diff_longest if longest else "—"),
+			("Longest activity", f"{longest.distance_km:.1f} km ({longest.date})"+str_diff_longest if longest else "—"),
 			("Most elevation", f"{mostelevation.elevation:.0f} m ({mostelevation.date})"+str_diff_maxelevation if mostelevation else "—"),
 		]
 		table = ax_summary.table(cellText=summary_rows, loc="center", cellLoc="left", colLoc="left")
@@ -1117,6 +1269,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
 		athmp.construct_plot(ax_heat)
+		ax_heat.set_title("When You Get Moving", loc="left", fontweight="bold")
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
 		fig.colorbar(ax_heat.get_images()[0], cax=colorbar_axis, label="Activities during the hour")
 

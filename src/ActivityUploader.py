@@ -222,7 +222,7 @@ class ActivityUploader(SubTask):
 					target_file.write(gpxfile.read())
 	
 				# Add data to database:
-				new_activity = DBH.add_activity(target_filepath, metadata.activitytype_name, self.athlete_id)
+				new_activity = DBH.add_activity_with_metadata(target_filepath, metadata, self.athlete_id)
 				self.progress += 1
 
 				# create record data:

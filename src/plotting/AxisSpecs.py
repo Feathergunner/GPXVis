@@ -329,10 +329,10 @@ AXIS_CADENCE_SPLIT = AxisSpecs(
 #############################
 
 AXIS_LENGTH_ACTIVITY = AxisSpecs(
-	"distance",
+	"distance_km",
 	"length",
 	"km",
-	lambda val: f"{val/1000:03.2f}",
+	lambda val: f"{val:.2f}",
 	datasource = AxisDataSource.ACTIVITY_DTO,
 	range_min = 0,
 	spacial_cat = True,

@@ -50,7 +50,7 @@ class ActivityDTO():
 		# additional, pre-formatted data:
 		self.type_name = db.session.execute(db.select(ActivityType.name).filter_by(id=activity.activitytype_id)).scalar_one_or_none()
 		self.athlete_name = db.session.execute(db.select(Athlete.name).filter_by(id=activity.athlete_id)).scalar_one_or_none()
-		self.distance_km = round(self.distance/1000,1)
+		self.distance_km = round(activity.distance/1000,3)
 		self.startpos_str = f"({self.start_latitude:.3f},{self.start_longitude:.3f})"
 		if activity.datetime is not None:
 			date = activity.datetime.date()
@@ -61,9 +61,9 @@ class ActivityDTO():
 			self.date = "unknown"
 			self.time = "unknown"
 		if activity.duration > 0:
-			self.duration_hms = format_time_hours(self.duration, include_seconds=True)
-			self.speed = construct_speed_string(self.duration, self.distance)
-			self.pace = construct_pace_string(self.duration, self.distance)
+			self.duration_hms = format_time_hours(activity.duration, include_seconds=True)
+			self.speed = construct_speed_string(activity.duration, activity.distance)
+			self.pace = construct_pace_string(activity.duration, activity.distance)
 		else:
 			self.duration_hms = "--"
 			self.speed = "--" # avg. speed in km/h

@@ -84,6 +84,42 @@ def delete_types(activitytype_ids:list) -> None:
 
 ### ACTIVITIES:
 
+def add_activity_with_metadata(filepath, metadata, athlete_id:int|None=None, athlete_name:str=""):
+	# check if athlete is in db & get id:
+	athlete = None
+	if athlete_id is not None:
+		athlete = Athlete.query.filter_by(id=athlete_id).first()
+	else:
+		athlete = Athlete.query.filter_by(name=athlete_name).first()
+	if athlete is None:
+		athlete = Athlete(name=athlete_name)
+		db.session.add(athlete)
+		db.session.flush()
+
+	# check if activity_type is in db & get id:
+	activity_type_name = metadata.activitytype_name
+	activitytype_id = ensure_activitytype_exists(activity_type_name)
+
+	_datetime = None
+	if not metadata.datetime == "unknown":
+		_datetime = datetime.datetime.fromisoformat(metadata.datetime)
+
+	# build database entry:
+	new_activity = Activity(
+		activitytype_id = activitytype_id,
+		athlete_id = athlete.id,
+		name = metadata.name,
+		filepath = filepath,
+		datetime = _datetime,
+		distance = metadata.distance_total,
+		duration = metadata.duration_total,
+		elevation = metadata.elevation_gain,
+		start_latitude = metadata.start_latitude,
+		start_longitude = metadata.start_longitude)
+	db.session.add(new_activity)
+	db.session.commit()
+	return ActivityDTO(new_activity)
+
 def add_activity(filepath, activity_type_name:str|None=None, athlete_id:int|None=None, athlete_name:str=""):
 	# check if athlete is in db & get id:
 	athlete = None
