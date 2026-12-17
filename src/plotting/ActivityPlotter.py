@@ -89,6 +89,22 @@ class PlotSpecificationObject():
 	Base clsas for PlotSpecificationObject and MapSpecificationObject
 	'''
 	def __init__(self,
+			name_base:str="",
+			outputfolder:str|None=None,
+			dpi:int=100):
+		self.name_base = name_base
+		if outputfolder is None:
+			self.outputfolder = OUTPUT_BASE
+		else:
+			self.outputfolder = outputfolder
+		self.dpi = dpi
+
+	def __str__(self):
+		return "PlotSpecificationObject: "+self.name_base
+
+
+class DataPlotSpecificationObject(PlotSpecificationObject):
+	def __init__(self,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
 			split_type:str="length",
 			split_size:int=1000,
@@ -97,6 +113,7 @@ class PlotSpecificationObject():
 			name_base:str="",
 			outputfolder:str|None=None,
 			dpi:int=100):
+		super().__init__(name_base, outputfolder, dpi)
 		# attribute that defines the color of the plot:
 		self.key_color = key_color
 
@@ -111,6 +128,21 @@ class PlotSpecificationObject():
 		# if records_highlight == True, record segments are highlighted in the plot
 		self.records_only = records_only
 		# if records_only == True, only record segments are plotted
+
+
+class AggregatedPlotSpecificationObject(PlotSpecificationObject):
+	def __init__(self,
+			key_x:AS.AxisSpecs,
+			key_y:AS.AxisSpecs,
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			name_base:str="graph",
+			outputfolder:str|None=None,
+			dpi:int=PLOT_DPI):
+		super().__init__(name_base, outputfolder, dpi)
+		self.key_x = key_x
+		self.key_y = key_y
+		self.key_color = key_color
+
 		self.name_base = name_base
 		if outputfolder is None:
 			self.outputfolder = OUTPUT_BASE
@@ -119,10 +151,10 @@ class PlotSpecificationObject():
 		self.dpi = dpi
 
 	def __str__(self):
-		return "PlotSpecificationObject: c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
+		return "AggregatedGraphSpecificationObject: x:"+str(self.key_x.label)+"("+str(self.key_x.datasource)+"), y:"+str(self.key_y.label)+"("+str(self.key_y.datasource)+"), c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
 
 
-class GraphSpecificationObject(PlotSpecificationObject):
+class GraphSpecificationObject(DataPlotSpecificationObject):
 	def __init__(self,
 			key_x:AS.AxisSpecs,
 			key_y:AS.AxisSpecs,
@@ -166,7 +198,7 @@ class GraphSpecificationObject(PlotSpecificationObject):
 		return "GraphSpecificationObject: x:"+str(self.key_x.label)+"("+str(self.key_x.datasource)+"), y:"+str(self.key_y.label)+"("+str(self.key_y.datasource)+"), c:"+str(self.key_color.label)+"("+str(self.key_color.datasource)+")"
 
 
-class MapSpecificationObject(PlotSpecificationObject):
+class MapSpecificationObject(DataPlotSpecificationObject):
 	def __init__(self,
 			detaillevel:int,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
@@ -301,7 +333,7 @@ class Activity():
 		self.ys = []
 		self.colors = []
 
-	def init_gps_range(self, pso:PlotSpecificationObject|None=None):
+	def init_gps_range(self, pso:DataPlotSpecificationObject|None=None):
 		'''
 		check all relevant nodes to determine range of gps coordinates:
 		'''
@@ -323,7 +355,7 @@ class Activity():
 					if self.longitude_max is None or node.longitude>self.longitude_max:
 						self.longitude_max = node.longitude
 
-	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:PlotSpecificationObject|None=None) -> None:
+	def init_splits(self, split_type, split_size:int, start_offset:int=0, pso:DataPlotSpecificationObject|None=None) -> None:
 		# construct splits:
 		self.full_activity = AP.Split(self.nodelist)
 		if pso is None or not pso.records_only:
@@ -334,7 +366,7 @@ class Activity():
 	def get_complete_splits(self) -> list[AP.Split]:
 		return [s for s in self.splits if s.is_complete]
 
-	def _get_color_for_split(self, split:AP.Split, pso:PlotSpecificationObject, cm:CM.ColorManager):
+	def _get_color_for_split(self, split:AP.Split, pso:DataPlotSpecificationObject, cm:CM.ColorManager):
 		#if gso.key_color.datasource == AS.AxisDataSource.PATHNODE:
 		#	return cm.get_color_by_node(split)
 		if pso.key_color.datasource == AS.AxisDataSource.SPLIT:
@@ -378,6 +410,12 @@ class Activity():
 		assert node.longitude is not None
 
 		return get_point_on_map(node.latitude, node.longitude, mso)
+
+	def construct_aggregated_plotpoint(self, sum_y_so_far:float, apso:AggregatedPlotSpecificationObject, cm:CM.ColorManager):
+		# given AggregatedPlotSpecificationObject and ColorManager, construct x, y and colors for plotting
+		self.xs = [self._get_data(apso.key_x)]
+		self.ys = [sum_y_so_far+self._get_data(apso.key_y)]
+		self.colors = [cm.get_color_by_activity(self)]
 
 	def construct_plotpoints(self, gso:GraphSpecificationObject, cm:CM.ColorManager):
 		# given GraphSpecificationObject and ColorManager, construct x, y and colors for plotting
@@ -444,11 +482,11 @@ class Activity():
 				else:
 					self.colors.append(self._get_color_for_split(split, mso, cm))
 
-	def get_label_for_color(self, pso:PlotSpecificationObject) -> str:
+	def get_label_for_color(self, pso:DataPlotSpecificationObject) -> str:
 		if pso.key_color == AS.AXIS_ACTIVITY:
 			return self.activity_dto.name
 		elif not pso.key_color.datasource == AS.AXIS_NOAXIS and pso.key_color.color_cat:
-			return self._get_data(pso.key_color)
+			return str(self._get_data(pso.key_color))
 		else:
 			return ""
 
@@ -456,8 +494,8 @@ class Activity():
 class ActivityPlotter(SubTask):
 	def __init__(self, activities:list):
 		self.activities = activities
-		self.add_legend = False
 
+		self.add_legend = False
 		self.cm = None
 		self.figure = None
 		self.axes = None
@@ -468,13 +506,13 @@ class ActivityPlotter(SubTask):
 		self.max_y = None
 		super().__init__("ActivityPlotter", 3+len(self.activities)//10)
 
-	def _set_legend_flag(self, pso:PlotSpecificationObject):
+	def _set_legend_flag(self, pso:DataPlotSpecificationObject):
 		if not pso.key_color == AS.AXIS_NOAXIS and pso.key_color.color_cat:
 			self.add_legend = True
 		else:
 			self.add_legend = False
 
-	def _add_legend(self, pso:PlotSpecificationObject):
+	def _add_legend(self, pso:DataPlotSpecificationObject):
 		if self.axes is None:
 			raise Exception("Error: Axis not defined!")
 
@@ -492,15 +530,74 @@ class ActivityPlotter(SubTask):
 			plotname = prefix+"_"+plotname
 		return plotname
 
-	def _setup_colorbar(self, pso:PlotSpecificationObject):
+	def _setup_plot_axes(self, so:GraphSpecificationObject|AggregatedPlotSpecificationObject, axes=None):
+		if axes is None:
+			axes = self.axes
+		num_ticks = 10
+		# x-axis:
+		if so.key_x.range_min is not None:
+			axis_min_x = max(self.min_x, so.key_x.range_min)
+		else:
+			axis_min_x = self.min_x
+		if so.key_x.range_max is not None:
+			axis_max_x = min(self.max_x, so.key_x.range_max)
+		else:
+			axis_max_x = self.max_x
+		axis_diff_x = axis_max_x-axis_min_x
+		
+		if get_sanitized_value(axis_diff_x) > 0:
+			xtickrange = [axis_min_x+i*(axis_diff_x/num_ticks) for i in range(num_ticks+1)]
+		else:
+			xtickrange = [axis_min_x]
+		xticklabels = [so.key_x.format(x) for x in xtickrange]
+		
+		# y-axis:
+		if so.key_y.range_min is not None:
+			axis_min_y = max(self.min_y, so.key_y.range_min)
+		else:
+			axis_min_y = self.min_y
+		if so.key_y.range_max is not None:
+			axis_max_y = min(self.max_y, so.key_y.range_max)
+		else:
+			axis_max_y = self.max_y
+		axis_diff_y = axis_max_y - axis_min_y
+
+		if get_sanitized_value(axis_diff_y) > 0:
+			ytickrange = [axis_min_y+i*(axis_diff_y/num_ticks) for i in range(num_ticks+1)]
+		else:
+			ytickrange = [axis_min_y]
+		yticklabels = [so.key_y.format(y) for y in ytickrange]
+
+		if so.key_x in AS.TIME_AXES:
+			axis_max_x = get_sanitized_value(axis_max_x)
+			axis_min_x = get_sanitized_value(axis_min_x)
+			axis_diff_x = get_sanitized_value(axis_diff_x)
+			xtickrange = [get_sanitized_value(x) for x in xtickrange]
+
+		if so.key_y in AS.TIME_AXES:
+			axis_max_y = get_sanitized_value(axis_max_y)
+			axis_min_y = get_sanitized_value(axis_min_y)
+			axis_diff_y = get_sanitized_value(axis_diff_y)
+			ytickrange = [get_sanitized_value(y) for y in ytickrange]
+
+		axes.set_xlim(axis_min_x-(axis_diff_x/20), axis_max_x+(axis_diff_x/20))
+		axes.set_ylim(axis_min_y-(axis_diff_y/20), axis_max_y+(axis_diff_y/20))
+		axes.set_xticks(xtickrange, xticklabels, rotation=20)
+		axes.set_yticks(ytickrange, yticklabels)
+		axes.set_xlabel(so.key_x.get_label_with_unit())
+		axes.set_ylabel(so.key_y.get_label_with_unit())
+
+	def _setup_colorbar(self, pso:DataPlotSpecificationObject, axes=None):
 		if not pso.key_color.color_cont:
 			return
+		if axes is None:
+			axes = self.axes
 		if self.cm is None:
 			raise Exception("Error! ColorManager not defined!")
 		cmmap_norm = mpl.colors.Normalize(vmin=get_sanitized_value(self.cm.min_value), vmax=get_sanitized_value(self.cm.max_value))
 		cmap = mpl.colormaps[self.cm.colormap_name]
 		sm = mpl.cm.ScalarMappable(norm=cmmap_norm, cmap=cmap)
-		cbar = plt.colorbar(sm, ax=self.axes, orientation='horizontal', pad=0.1, aspect=30)
+		cbar = plt.colorbar(sm, ax=axes, orientation='horizontal', pad=0.1, aspect=30)
 		color_ticks, color_tick_labels = self.cm.get_color_legend_data()
 		colorbar_label = pso.key_color.label
 		if len(pso.key_color.unit) > 0:
@@ -513,7 +610,6 @@ class ActivityPlotter(SubTask):
 		if self.figure is None:
 			raise Exception("Error! No figure defined.")
 		# save plot:
-		#ensure_dir_exists(path)
 		outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
 		self.figure.savefig(outputpath, bbox_inches='tight', pad_inches=_pad_inches, dpi=_dpi)
 		plt.close('all')
@@ -554,61 +650,6 @@ class ActivityDataPlotter(ActivityPlotter):
 			self.min_y = min([min([min(split) for split in activity.ys]) for activity in self.activities])
 			self.max_y = max([max([max(split) for split in activity.ys]) for activity in self.activities])
 
-	def _setup_plot_axes(self):
-		num_ticks = 10
-		# x-axis:
-		if self.gso.key_x.range_min is not None:
-			axis_min_x = max(self.min_x, self.gso.key_x.range_min)
-		else:
-			axis_min_x = self.min_x
-		if self.gso.key_x.range_max is not None:
-			axis_max_x = min(self.max_x, self.gso.key_x.range_max)
-		else:
-			axis_max_x = self.max_x
-		axis_diff_x = axis_max_x-axis_min_x
-		
-		if get_sanitized_value(axis_diff_x) > 0:
-			xtickrange = [axis_min_x+i*(axis_diff_x/num_ticks) for i in range(num_ticks+1)]
-		else:
-			xtickrange = [axis_min_x]
-		xticklabels = [self.gso.key_x.format(x) for x in xtickrange]
-		
-		# y-axis:
-		if self.gso.key_y.range_min is not None:
-			axis_min_y = max(self.min_y, self.gso.key_y.range_min)
-		else:
-			axis_min_y = self.min_y
-		if self.gso.key_y.range_max is not None:
-			axis_max_y = min(self.max_y, self.gso.key_y.range_max)
-		else:
-			axis_max_y = self.max_y
-		axis_diff_y = axis_max_y - axis_min_y
-
-		if get_sanitized_value(axis_diff_y) > 0:
-			ytickrange = [axis_min_y+i*(axis_diff_y/num_ticks) for i in range(num_ticks+1)]
-		else:
-			ytickrange = [axis_min_y]
-		yticklabels = [self.gso.key_y.format(y) for y in ytickrange]
-
-		if self.gso.key_x in AS.TIME_AXES:
-			axis_max_x = get_sanitized_value(axis_max_x)
-			axis_min_x = get_sanitized_value(axis_min_x)
-			axis_diff_x = get_sanitized_value(axis_diff_x)
-			xtickrange = [get_sanitized_value(x) for x in xtickrange]
-
-		if self.gso.key_y in AS.TIME_AXES:
-			axis_max_y = get_sanitized_value(axis_max_y)
-			axis_min_y = get_sanitized_value(axis_min_y)
-			axis_diff_y = get_sanitized_value(axis_diff_y)
-			ytickrange = [get_sanitized_value(y) for y in ytickrange]
-
-		self.axes.set_xlim(axis_min_x-(axis_diff_x/20), axis_max_x+(axis_diff_x/20))
-		self.axes.set_ylim(axis_min_y-(axis_diff_y/20), axis_max_y+(axis_diff_y/20))
-		self.axes.set_xticks(xtickrange, xticklabels, rotation=20)
-		self.axes.set_yticks(ytickrange, yticklabels)
-		self.axes.set_xlabel(self.gso.key_x.get_label_with_unit())
-		self.axes.set_ylabel(self.gso.key_y.get_label_with_unit())
-
 	def plot_data(self, filename_prefix:str="") -> str:
 		# parse activity data, construct splits:
 		for activity in self.activities:
@@ -620,7 +661,7 @@ class ActivityDataPlotter(ActivityPlotter):
 		self._setup_colorbar(self.gso)
 		self._setup_plottype()
 		self._construct_plotdata()
-		self._setup_plot_axes()
+		self._setup_plot_axes(self.gso, self.axes)
 
 		# plot data:
 		for i in range(len(self.activities)):
@@ -652,7 +693,48 @@ class ActivityDataPlotter(ActivityPlotter):
 		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.gso.dpi)
 		return outputpath
 
-class ActivityAggregatedPlotter(ActivityPlotter):
+
+class AggregatedActivityPlotter(ActivityPlotter):
+	def __init__(self, activities:list, apso:AggregatedPlotSpecificationObject):
+		if not apso.key_x.datasource == AS.AxisDataSource.ACTIVITY_DTO:
+			raise Exception("Error: key_x.datasource is not a precomputed value!")
+		if not apso.key_y.datasource == AS.AxisDataSource.ACTIVITY_DTO:
+			raise Exception("Error: key_y.datasource is not a precomputed value!")
+		super().__init__(activities)
+		self.apso = apso
+		self.plottype = "lineplot"
+		
+	def _construct_plotdata(self):
+		sum_y = 0
+		for activity in self.activities:
+			activity.construct_aggregated_plotpoint(sum_y, self.apso, self.cm)
+			sum_y = activity.ys[0]
+		self.min_x = min([activity.xs[0] for activity in self.activities])
+		self.max_x = max([activity.xs[0] for activity in self.activities])
+		self.min_y = min([activity.ys[0] for activity in self.activities])
+		self.max_y = max([activity.ys[0] for activity in self.activities])
+
+	def construct_plot(self, axes) -> None:
+		self.cm = CM.ColorManager(self, self.apso)
+		self._construct_plotdata()
+		self._setup_plot_axes(self.apso, axes)
+
+		# plot data:
+		xs = [act.xs for act in self.activities]
+		ys = [act.ys for act in self.activities]
+		axes.plot(xs, ys)
+
+	def plot_data(self, filename_prefix:str="") -> str:
+		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.apso.dpi)
+		self.construct_plot(self.axes)
+
+		result_filename = self._construct_plotname(self.apso, filename_prefix)
+		outputfolder = os.path.join(self.apso.outputfolder, SUBFOLDER_GRAPHS)
+		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.apso.dpi)
+		return outputpath
+
+		
+class ActivityBarPlotter(ActivityPlotter):
 	def __init__(self, activities:list, bso:BarplotSpecificationObject):
 		self.activities = activities
 		self.bso = bso
@@ -904,8 +986,8 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(16, 14 + heatmap_height), constrained_layout=True)
-		grid = fig.add_gridspec(5, 2, height_ratios=[3,3,3, 2, heatmap_height])
+		fig = plt.figure(figsize=(16, 18 + heatmap_height), constrained_layout=True)
+		grid = fig.add_gridspec(6, 2, height_ratios=[3, 3, 2, 3, 2, heatmap_height])
 		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
 		fig.suptitle(
 			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}",
@@ -913,7 +995,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		# overview of monthly activities, distances, and elevation gain: 
 		ax_overview = fig.add_subplot(grid[0, :])
-		aap = ActivityAggregatedPlotter(self.activities, BarplotSpecificationObject(None, None, None))
+		aap = ActivityBarPlotter(self.activities, BarplotSpecificationObject(None, None, None))
 		aap.construct_plot(ax_overview)
 				
 		# Distance-only view: monthly totals, seven-day rolling distance, and
@@ -922,13 +1004,19 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		adtp = ActivityDistanceTrendPlotter(self.activities, self.date_min, self.date_max)
 		adtp.construct_plot(ax_trend)
 
+		# summed up distances during the year:
+		ax_aggregated_distance = fig.add_subplot(grid[2,:])
+		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS)
+		aap = AggregatedActivityPlotter(self.activities, apso)
+		aap.construct_plot(ax_aggregated_distance)
+
 		# plot activity distribution by distance:
-		ax_distribution_distance = fig.add_subplot(grid[2, 0])
+		ax_distribution_distance = fig.add_subplot(grid[3, 0])
 		adp_distance = ActivityDistributionPlotter(self.activities, "DISTANCE")
 		adp_distance.construct_plot(ax_distribution_distance)
 
 		# plot activity distribution by elevation:
-		ax_distribution_elevation = fig.add_subplot(grid[2, 1])
+		ax_distribution_elevation = fig.add_subplot(grid[3, 1])
 		adp_elevation = ActivityDistributionPlotter(self.activities, "ELEVATION")
 		adp_elevation.construct_plot(ax_distribution_elevation)
 
@@ -974,7 +1062,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 				max_elevation_sign = "+" if max_elevation_difference >= 0 else "-"
 				str_diff_maxelevation = f" ({max_elevation_sign}{abs(max_elevation_difference):.0f} m)"
 
-		ax_summary = fig.add_subplot(grid[3, 0]); ax_summary.axis("off")
+		ax_summary = fig.add_subplot(grid[4, 0]); ax_summary.axis("off")
 		ax_summary.set_title("Overview", loc="left", fontweight="bold")
 		summary_rows = [
 			("Activities", f"{len(self.activities):,}"+str_diff_count),
@@ -1002,7 +1090,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			if record.recordtype_id not in records_reference or record.time < records_reference[record.recordtype_id].time:
 				records_reference[record.recordtype_id] = record
 
-		ax_records = fig.add_subplot(grid[3, 1]); ax_records.axis("off")
+		ax_records = fig.add_subplot(grid[4, 1]); ax_records.axis("off")
 		ax_records.set_title("Records", loc="left", fontweight="bold")
 
 		record_rows = []
@@ -1025,7 +1113,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		# Keep the heatmap full width and give its month rows enough height to
 		# make each hourly cell closer to square. Place the color scale in a
 		# dedicated, narrow axis immediately beside it.
-		heat_layout = grid[4, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
+		heat_layout = grid[5, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
 		athmp.construct_plot(ax_heat)

@@ -329,31 +329,31 @@ AXIS_CADENCE_SPLIT = AxisSpecs(
 #############################
 
 AXIS_LENGTH_ACTIVITY = AxisSpecs(
+	"distance",
 	"length",
-	"length",
-	"m",
-	lambda val: f"{val:03.0f}",
-	datasource = AxisDataSource.ACTIVITY,
+	"km",
+	lambda val: f"{val/1000:03.2f}",
+	datasource = AxisDataSource.ACTIVITY_DTO,
 	range_min = 0,
 	spacial_cat = True,
 	color_cont = True)
 
 AXIS_DURATION_ACTIVITY = AxisSpecs(
-	"time_delta",
+	"duration",
 	"time",
 	"h:min:sec",
 	lambda val: format_time_hours(val, True),
-	datasource = AxisDataSource.ACTIVITY,
+	datasource = AxisDataSource.ACTIVITY_DTO,
 	range_min = 0,
 	spacial_cat = True,
 	color_cont = True)
 
 AXIS_ELEVATIONGAIN_ACTIVITY = AxisSpecs(
-	"elevation_gain",
+	"elevation",
 	"elevation gain",
 	"m",
 	lambda val: f"{val:.0f}",
-	datasource = AxisDataSource.ACTIVITY,
+	datasource = AxisDataSource.ACTIVITY_DTO,
 	range_min = 0,
 	spacial_cat = True,
 	color_cont = True)
