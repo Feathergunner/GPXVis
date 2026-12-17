@@ -85,11 +85,15 @@ class ActivityNode(PathNode):
 				self.timestamp = gpxpoint.time.replace(tzinfo=None)
 				# get data from extension:
 				for extension in gpxpoint.extensions:
-					tag = extension.tag.split('}')[-1]
-					if tag in GPX_KEYS_HEARTRATE:
-						self.heartrate = int(extension.text)
-					elif tag in GPX_KEYS_CADENCE:
-						self.cadence = int(extension.text)
+					# Garmin stores measurements as children of TrackPointExtension.
+					for measurement in extension:
+						tag = measurement.tag.split('}')[-1]
+						if measurement.text is None:
+							continue
+						if tag in GPX_KEYS_HEARTRATE:
+							self.heartrate = int(measurement.text)
+						elif tag in GPX_KEYS_CADENCE:
+							self.cadence = int(measurement.text)
 		self._init_activity_data(predecessor)
 
 	def _init_activity_data(self, predecessor=None) -> None:
@@ -142,6 +146,10 @@ class ActivityNode(PathNode):
 	def __str__(self):
 		_str = super().__str__()
 		_str += "\n\tdistance since start: "+str(self.distance_since_start)+"\n\tlength: "+str(self.length)
+		if self.heartrate is not None:
+			_str += "\n\theartrate: "+str(self.heartrate)
+		if self.cadence is not None:
+			_str += "\n\tcadence: "+str(self.cadence)
 		return _str
 
 
