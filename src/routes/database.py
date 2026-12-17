@@ -24,6 +24,7 @@ def database():
 		"database.html",
 		athletes=_athletes,
 		activity_types=_activity_types,
+		activity_years=DBH.get_activity_years(),
 		default_setting=_defaults)
 
 @bp_database.route("/api/database/delete_athletes", methods=["POST"])

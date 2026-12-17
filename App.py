@@ -52,6 +52,7 @@ def statistics():
 		activities=activities,
 		selected_activity_id=selected_activity_id,
 		athletes=_athletes,
+		activity_years=DBH.get_activity_years(),
 		activity_types=_activity_types,
 		axisspecs=ALL_AXES_DICT,
 		default_setting=_defaults)
@@ -68,6 +69,7 @@ def maps():
 		"maps.html",
 		activities=activities,
 		selected_activity_id=selected_activity_id,
+		activity_years=DBH.get_activity_years(),
 		athletes=_athletes,
 		activity_types=_activity_types,
 		default_setting=_defaults)
@@ -84,6 +86,7 @@ def animations():
 		"animations.html",
 		activities=activities,
 		selected_activity_id=selected_activity_id,
+		activity_years=DBH.get_activity_years(),
 		athletes=_athletes,
 		activity_types=_activity_types,
 		default_setting=_defaults)
@@ -106,6 +109,7 @@ def dataportrait():
 	return render_template(
 		"dataportrait.html",
 		activity_ids=DBH.get_all_activity_ids_by_date(),
+		activity_years=DBH.get_activity_years(),
 		athletes=_athletes,
 		activity_types=_activity_types,
 		default_setting=_defaults)

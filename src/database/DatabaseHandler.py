@@ -129,6 +129,13 @@ def get_all_activity_ids_by_date():
 	activities = db.session.execute(db.select(Activity.id).order_by(Activity.datetime)).scalars().all()
 	return [activity for activity in activities]
 
+def get_activity_years() -> list[int]:
+	"""Return sorted years that contain at least one dated activity."""
+	datetimes = db.session.execute(
+		db.select(Activity.datetime).where(Activity.datetime.is_not(None))
+	).scalars().all()
+	return sorted({activity_datetime.year for activity_datetime in datetimes}, reverse=True)
+
 def get_activities_by_ids(activity_ids:list):
 	activities = db.session.execute(db.select(Activity).where(Activity.id.in_(activity_ids))).scalars().all()
 	return [ActivityDTO(activity) for activity in activities]

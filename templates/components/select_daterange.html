@@ -1,10 +1,19 @@
 <div class="panel floating">
-	<h3>Select date range:</h3>
-	From
-	<input type="date" id="inputDateMin" value="2020-01-01">
-	until
-	<input type="date" id="inputDateMax">
-	<br>
-	<input type="checkbox" id="checkUnknownDate">
-	Include activities with unkown date
+	<h3>Timeframe:</h3>
+	<div class="cleanpanel">
+		<select id="yearSelector" onchange="setPortraitTimeframe()">
+			<option value="">Custom date range</option>
+			{% for year in activity_years %}
+			<option value="{{ year }}">{{ year }}</option>
+			{% endfor %}
+		</select>
+		<h5>Custom data range:</h5>
+		from
+		<input type="date" id="inputDateMin" value="2020-01-01">
+		until
+		<input type="date" id="inputDateMax">
+		<br>
+		<input type="checkbox" id="checkUnknownDate">
+		Include activities with unkown date
+	</div>
 </div>

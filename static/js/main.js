@@ -295,6 +295,27 @@ async function runPortraitBuilder() {
 	monitorProgress();
 }
 
+function setPortraitTimeframe() {
+	const yearSelector = document.getElementById("yearSelector");
+	if (!yearSelector) return;
+	const year = yearSelector.value;
+	const dateMin = document.getElementById("inputDateMin");
+	const dateMax = document.getElementById("inputDateMax");
+	const includeUnknown = document.getElementById("checkUnknownDate");
+	if (year) {
+		dateMin.value = `${year}-01-01`;
+		dateMax.value = `${year}-12-31`;
+		dateMin.disabled = true;
+		dateMax.disabled = true;
+		includeUnknown.checked = false;
+		includeUnknown.disabled = true;
+	} else {
+		dateMin.disabled = false;
+		dateMax.disabled = false;
+		includeUnknown.disabled = false;
+	}
+}
+
 function selectAllActivities(select=true) {
 	checkboxes = document.getElementsByName('cb_activity_id');
  	for(var checkbox in checkboxes){
