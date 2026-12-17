@@ -60,7 +60,6 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
 
 ## Known Bugs
 
-- [ ] Record parsing is not always correct.
 - [ ] Plot colorbars are not always correct.
 - [ ] The progress bar is not meaningful with the current `ActivityPlotter` class.
 
@@ -71,8 +70,8 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
   - [x] Make map margin (around plotted route) equal in all directions.
 - [ ] Improve plots:
   - [ ] Improve design:
-    - [ ] meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
     - [ ] meaningful titles based on plot type and axes
+    - [x] meaningful ticks (e.g. 0, 10, 20 instead of -2, 8.7, 17.2,...).
   - [ ] Support aggregate multiple activities (e.g. monthly, yearly).
   - [x] Support more attributes (e.g. aggregated data).
   - [x] Lineplot/barplot/scatterplot depending on data.
