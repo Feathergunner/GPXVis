@@ -72,6 +72,18 @@ def fig2img(fig):
 	img = Image.open(buf)
 	return img
 
+
+def format_table(table):
+	table.auto_set_font_size(False)
+	table.set_fontsize(10)
+	table.scale(1, 1.55)
+	for (row, _), cell in table.get_celld().items():
+		if row == 0:
+			cell.set_text_props(weight="bold", color="white")
+			cell.set_facecolor("#34495e")
+		elif row % 2 == 0:
+			cell.set_facecolor("#eef3f6")
+
 class PlotSpecificationObject():
 	'''
 	Base clsas for PlotSpecificationObject and MapSpecificationObject
@@ -874,9 +886,11 @@ class ActivityTimeHeatMapPlotter(ActivityPlotter):
 
 class ActivityDataPortraitPlotter(ActivityPlotter):
 	"""Create a shareable image summarizing one athlete and activity type."""
-	def __init__(self, activities:list, records:list, athlete_name:str, activity_type_name:str,
+	def __init__(self, activities:list, activities_reference:list, records:list, records_reference:list, athlete_name:str, activity_type_name:str,
 			date_min=None, date_max=None):
+		self.activities_reference = activities_reference
 		self.records = records
+		self.records_reference = records_reference
 		self.athlete_name = athlete_name or "Athlete"
 		self.activity_type_name = activity_type_name or "Activity"
 		self.date_min = date_min
@@ -886,21 +900,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 	def plot_data(self, filename_prefix:str="") -> str:
 		if not self.activities:
 			raise ValueError("No activities found for the selected filters and date range.")
-
-		total_distance = sum(a.activity_dto.distance or 0 for a in self.activities)
-		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
-		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
-		valid_distance = [a.activity_dto for a in self.activities if a.activity_dto.distance is not None]
-		valid_elevation = [a.activity_dto for a in self.activities if a.activity_dto.elevation is not None]
-		longest = max(valid_distance, key=lambda a: a.distance) if valid_distance else None
-		mostelevation = max(valid_elevation, key=lambda a: a.elevation) if valid_elevation else None
-
-		best_records = {}
-		for record in self.records:
-			if record.time is None:
-				continue
-			if record.recordtype_id not in best_records or record.time < best_records[record.recordtype_id].time:
-				best_records[record.recordtype_id] = record
+		print ("number of reference activities:",len(self.activities_reference))
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
@@ -933,33 +933,93 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		adp_elevation.construct_plot(ax_distribution_elevation)
 
 		# summary table:
+		total_distance = sum(a.activity_dto.distance or 0 for a in self.activities)
+		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
+		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
+		valid_distance = [a.activity_dto for a in self.activities if a.activity_dto.distance is not None]
+		valid_elevation = [a.activity_dto for a in self.activities if a.activity_dto.elevation is not None]
+		longest = max(valid_distance, key=lambda a: a.distance) if valid_distance else None
+		mostelevation = max(valid_elevation, key=lambda a: a.elevation) if valid_elevation else None
+		str_diff_count = ""
+		str_diff_dist = ""
+		str_diff_elevation = ""
+		str_diff_duration = ""
+		str_diff_longest = ""
+		str_diff_maxelevation = ""
+		if len(self.activities_reference) > 0:
+			diff_count = len(self.activities)-len(self.activities_reference)
+			diff_sign = "+" if diff_count >= 0 else "-"
+			str_diff_count = " ("+diff_sign+f"{diff_count:,})"
+
+			reference_distance = sum(a.activity_dto.distance or 0 for a in self.activities_reference)
+			distance_difference = (total_distance - reference_distance) / 1000
+			distance_sign = "+" if distance_difference >= 0 else "-"
+			str_diff_dist = f" ({distance_sign}{abs(distance_difference):.1f} km)"
+			reference_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities_reference)
+			elevation_difference = total_elevation - reference_elevation
+			elevation_sign = "+" if elevation_difference >= 0 else "-"
+			str_diff_elevation = f" ({elevation_sign}{abs(elevation_difference):.0f} m)"
+			reference_duration = sum(a.activity_dto.duration or 0 for a in self.activities_reference)
+			duration_difference = total_duration - reference_duration
+			duration_sign = "+" if duration_difference >= 0 else "-"
+			str_diff_duration = f" ({duration_sign}{format_time_hours(abs(duration_difference), include_seconds=False)} hours)"
+			longest_reference = max((act.activity_dto.distance for act in self.activities_reference if act.activity_dto.distance is not None), default=None)
+			if longest is not None and longest_reference is not None:
+				longest_difference = (longest.distance - longest_reference) / 1000
+				longest_sign = "+" if longest_difference >= 0 else "-"
+				str_diff_longest = f" ({longest_sign}{abs(longest_difference):.1f} km)"
+			mostelevation_reference = max((act.activity_dto.elevation for act in self.activities_reference if act.activity_dto.elevation is not None), default=None)
+			if mostelevation is not None and mostelevation_reference is not None:
+				max_elevation_difference = mostelevation.elevation - mostelevation_reference
+				max_elevation_sign = "+" if max_elevation_difference >= 0 else "-"
+				str_diff_maxelevation = f" ({max_elevation_sign}{abs(max_elevation_difference):.0f} m)"
+
 		ax_summary = fig.add_subplot(grid[3, 0]); ax_summary.axis("off")
 		ax_summary.set_title("Overview", loc="left", fontweight="bold")
 		summary_rows = [
-			("Activities", f"{len(self.activities):,}"),
-			("Total distance", f"{total_distance / 1000:.1f} km"),
-			("Total elevation gain", f"{total_elevation:.0f} m"),
-			("Total duration", format_time_hours(total_duration, include_seconds=False) + " hours"),
-			("Longest activity", f"{longest.distance / 1000:.1f} km ({longest.date})" if longest else "—"),
-			("Most elevation", f"{mostelevation.elevation:.0f} m ({mostelevation.date})" if mostelevation else "—"),
+			("Activities", f"{len(self.activities):,}"+str_diff_count),
+			("Total distance", f"{total_distance / 1000:.1f} km"+str_diff_dist),
+			("Total elevation gain", f"{total_elevation:.0f} m"+str_diff_elevation),
+			("Total duration", format_time_hours(total_duration, include_seconds=False) + " hours"+str_diff_duration),
+			("Longest activity", f"{longest.distance / 1000:.1f} km ({longest.date})"+str_diff_longest if longest else "—"),
+			("Most elevation", f"{mostelevation.elevation:.0f} m ({mostelevation.date})"+str_diff_maxelevation if mostelevation else "—"),
 		]
 		table = ax_summary.table(cellText=summary_rows, loc="center", cellLoc="left", colLoc="left")
-		table.auto_set_font_size(False); table.set_fontsize(10); table.scale(1, 1.55)
-		for (row, _), cell in table.get_celld().items():
-			if row == 0: cell.set_text_props(weight="bold", color="white"); cell.set_facecolor("#34495e")
-			elif row % 2 == 0: cell.set_facecolor("#eef3f6")
+		format_table(table)
 
 		# records table:
+		# get data:
+		best_records = {}
+		for record in self.records:
+			if record.time is None:
+				continue
+			if record.recordtype_id not in best_records or record.time < best_records[record.recordtype_id].time:
+				best_records[record.recordtype_id] = record
+		records_reference = {}
+		for record in self.records_reference:
+			if record.time is None:
+				continue
+			if record.recordtype_id not in records_reference or record.time < records_reference[record.recordtype_id].time:
+				records_reference[record.recordtype_id] = record
+
 		ax_records = fig.add_subplot(grid[3, 1]); ax_records.axis("off")
 		ax_records.set_title("Records", loc="left", fontweight="bold")
-		record_rows = [[r.rtype_name, r.time_hms, r.date] for r in sorted(best_records.values(), key=lambda r: r.time)]
-		if not record_rows:
+
+		record_rows = []
+		for record in sorted(best_records.values(), key=lambda r: r.rtype_distance):
+			str_diff_recordtime = ""
+			if record.recordtype_id in records_reference:
+				timediff = timedelta(seconds=record.time-records_reference[record.recordtype_id].time)
+				if timediff < timedelta(0):
+					str_diff_recordtime = " (-"+str(abs(timediff))+")"
+				else:
+					str_diff_recordtime = " (+"+str(timediff)+")"
+			record_rows.append([record.rtype_name, record.time_hms+str_diff_recordtime, record.date])
+			
+		if len(record_rows) == 0:
 			record_rows = [["No saved records in this range", "", ""]]
 		record_table = ax_records.table(cellText=record_rows, colLabels=["Record", "Time", "Date"], loc="center", cellLoc="left", colLoc="left")
-		record_table.auto_set_font_size(False); record_table.set_fontsize(9); record_table.scale(1, 1.35)
-		for (row, _), cell in record_table.get_celld().items():
-			if row == 0: cell.set_text_props(weight="bold", color="white"); cell.set_facecolor("#34495e")
-			elif row % 2 == 0: cell.set_facecolor("#eef3f6")
+		format_table(record_table)
 
 		# heatmap:
 		# Keep the heatmap full width and give its month rows enough height to

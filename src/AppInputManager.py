@@ -151,7 +151,6 @@ class AppInputManagerDistancePlot(AppInputManager):
 	"""Manage either distance trend or distance distribution plotting."""
 	def __init__(self):
 		super().__init__("AppInputManagerDistancePlot", 1)
-		self.plot_type = "trend"
 		self.date_min = None
 		self.date_max = None
 
@@ -166,12 +165,8 @@ class AppInputManagerDistancePlot(AppInputManager):
 
 	def run_plotter(self):
 		activities = [Plotter.Activity(activity, []) for activity in self.activities]
-		if self.plot_type == "trend":
-			plotter = Plotter.ActivityDistanceTrendPlotter(activities, self.date_min, self.date_max)
-			prefix = "distance_trend_" + self.filename_prefix
-		else:
-			plotter = Plotter.ActivityDistanceDistributionPlotter(activities)
-			prefix = "distance_distribution_" + self.filename_prefix
+		plotter = Plotter.ActivityDistanceTrendPlotter(activities, self.date_min, self.date_max)
+		prefix = "distance_trend_" + self.filename_prefix
 		self.add_task_child(plotter)
 		self.outputfilepath = plotter.plot_data(filename_prefix=prefix)
 		self.finish_progress()
@@ -224,6 +219,8 @@ class AppInputManagerPortrait(AppInputManager):
 		self.activity_type_name = "Activity"
 		self.date_min = None
 		self.date_max = None
+		self.activities_reference = []
+		self.records_referencs = []
 
 	def set_portrait_data(self, records:list, athlete_name:str="Athlete", activity_type_name:str="Activity", date_min=None, date_max=None):
 		self.records = records
@@ -232,12 +229,18 @@ class AppInputManagerPortrait(AppInputManager):
 		self.date_min = date_min
 		self.date_max = date_max
 
+	def set_references(self, activities_reference:list, records_referencs:list):
+		self.activities_reference = activities_reference
+		self.records_referencs = records_referencs
+
 	def run_portrait_builder(self):
 		if not self.activities:
 			raise ValueError("No activities found for the selected filters and date range.")
 		plotter = Plotter.ActivityDataPortraitPlotter(
 			activities=[Plotter.Activity(activity, []) for activity in self.activities],
+			activities_reference=([Plotter.Activity(activity, []) for activity in self.activities_reference]),
 			records=self.records,
+			records_reference=self.records_referencs,
 			athlete_name=self.athlete_name,
 			activity_type_name=self.activity_type_name,
 			date_min=self.date_min,
