@@ -105,9 +105,29 @@ class PlotSpecificationObject():
 		return "PlotSpecificationObject: "+self.name_base
 
 
-class DataPlotSpecificationObject(PlotSpecificationObject):
+class ColoredPlotSpecificationObject(PlotSpecificationObject):
 	def __init__(self,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			color:str|None=None,
+			name_base:str="",
+			outputfolder:str|None=None,
+			dpi:int=100):
+		# attribute that defines the color of the plot:
+		self.key_color = key_color
+		# default color if key_color is AS.AXIS_NOAXIS:
+		self.color = color
+
+		self.name_base = name_base
+		if outputfolder is None:
+			self.outputfolder = OUTPUT_BASE
+		else:
+			self.outputfolder = outputfolder
+		self.dpi = dpi
+
+class DataPlotSpecificationObject(ColoredPlotSpecificationObject):
+	def __init__(self,
+			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			color:str|None=None,
 			split_type:str="length",
 			split_size:int=1000,
 			records_highlight:bool=False,
@@ -115,9 +135,7 @@ class DataPlotSpecificationObject(PlotSpecificationObject):
 			name_base:str="",
 			outputfolder:str|None=None,
 			dpi:int=100):
-		super().__init__(name_base, outputfolder, dpi)
-		# attribute that defines the color of the plot:
-		self.key_color = key_color
+		super().__init__(key_color, color, name_base, outputfolder, dpi)
 
 		# dimension that is used to define splits:
 		self.split_type = split_type
@@ -132,18 +150,18 @@ class DataPlotSpecificationObject(PlotSpecificationObject):
 		# if records_only == True, only record segments are plotted
 
 
-class AggregatedPlotSpecificationObject(PlotSpecificationObject):
+class AggregatedPlotSpecificationObject(ColoredPlotSpecificationObject):
 	def __init__(self,
 			key_x:AS.AxisSpecs,
 			key_y:AS.AxisSpecs,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			color:str|None=None,
 			name_base:str="graph",
 			outputfolder:str|None=None,
 			dpi:int=PLOT_DPI):
-		super().__init__(name_base, outputfolder, dpi)
+		super().__init__(key_color, color, name_base, outputfolder, dpi)
 		self.key_x = key_x
 		self.key_y = key_y
-		self.key_color = key_color
 
 		self.name_base = name_base
 		if outputfolder is None:
@@ -161,6 +179,7 @@ class GraphSpecificationObject(DataPlotSpecificationObject):
 			key_x:AS.AxisSpecs,
 			key_y:AS.AxisSpecs,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			color:str|None=None,
 			split_type:str="length",
 			split_size:int=1000,
 			activity_aggregates:bool=False,
@@ -170,7 +189,7 @@ class GraphSpecificationObject(DataPlotSpecificationObject):
 			name_base:str="graph",
 			outputfolder:str|None=None,
 			dpi:int=PLOT_DPI):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
+		super().__init__(key_color, color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
 		self.key_x = key_x
 		self.key_y = key_y
 		
@@ -204,6 +223,7 @@ class MapSpecificationObject(DataPlotSpecificationObject):
 	def __init__(self,
 			detaillevel:int,
 			key_color:AS.AxisSpecs=AS.AXIS_NOAXIS,
+			color:str|None=None,
 			split_type:str="length",
 			split_size:int=1000,
 			records_highlight:bool=False,
@@ -211,7 +231,7 @@ class MapSpecificationObject(DataPlotSpecificationObject):
 			name_base:str="map",
 			outputfolder:str|None=None,
 			dpi:int=MAP_DPI):
-		super().__init__(key_color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
+		super().__init__(key_color, color, split_type, split_size, records_highlight, records_only, name_base, outputfolder, dpi)
 		# map parameters:
 		self.detaillevel = detaillevel
 		self.add_border = True
@@ -861,7 +881,6 @@ class AggregatedActivityPlotter(ActivityPlotter):
 		def _construct_plotdata_for_(activities):	
 			sum_y = 0
 			base_year = self.activities[0].activity_dto.datetime.year
-			print (base_year)
 			for activity in activities:
 				activity.construct_aggregated_plotpoint(sum_y, self.apso, self.cm)
 				if self.apso.key_x == AS.AXIS_DATE:
@@ -892,7 +911,7 @@ class AggregatedActivityPlotter(ActivityPlotter):
 		# plot data:
 		xs = [act.xs[0] for act in self.activities]
 		ys = [act.ys[0] for act in self.activities]
-		axes.plot(xs, ys, label=str(self.activities[0].activity_dto.datetime.year), zorder=2)
+		axes.plot(xs, ys, color=self.activities[0].colors[0], label=str(self.activities[0].activity_dto.datetime.year), zorder=2)
 		if self.activities_reference is not None:
 			xs_ref = [act.xs[0] for act in self.activities_reference]
 			ys_ref = [act.ys[0] for act in self.activities_reference]
@@ -1156,7 +1175,6 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 	def plot_data(self, filename_prefix:str="") -> str:
 		if not self.activities:
 			raise ValueError("No activities found for the selected filters and date range.")
-		print ("number of reference activities:",len(self.activities_reference))
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
@@ -1179,11 +1197,18 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		adtp.construct_plot(ax_trend)
 
 		# cumulative distances during the year:
-		ax_aggregated_distance = fig.add_subplot(grid[2,:])
-		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS)
+		ax_aggregated_distance = fig.add_subplot(grid[2,0])
+		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS, color="purple")
 		aap = AggregatedActivityPlotter(self.activities, apso, self.activities_reference)
 		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)#(self.date_min.month, self.date_min.day), (self.date_max.month, self.date_max.day))
 		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold")
+
+		# cumulative distances during the year:
+		ax_aggregated_elevation = fig.add_subplot(grid[2,1])
+		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_ELEVATIONGAIN_ACTIVITY, AS.AXIS_NOAXIS, color="green")
+		aap = AggregatedActivityPlotter(self.activities, apso, self.activities_reference)
+		aap.construct_plot(ax_aggregated_elevation, self.date_min, self.date_max)#(self.date_min.month, self.date_min.day), (self.date_max.month, self.date_max.day))
+		ax_aggregated_elevation.set_title("Cumulative Elevation", loc="left", fontweight="bold")
 
 		# plot activity distribution by distance:
 		ax_distribution_distance = fig.add_subplot(grid[3, 0])

@@ -25,6 +25,7 @@ class ColorManager():
 		self.continuous_ticks_labels = []
 
 		self._setup(pso)
+		self.default_color = pso.color if pso.color is not None else "red"
 
 	def __str__(self):
 		retstr = "ColorManager:\n"
@@ -102,11 +103,11 @@ class ColorManager():
 
 	def get_color(self, x):
 		# return default color:
-		return "blue"
+		return "black"
 
 	def get_color_by_activity(self, activity):
 		if self.color_key == AXIS_NOAXIS:
-			return "red"
+			return self.default_color
 		elif self.color_key.datasource == AxisDataSource.ACTIVITY_DTO:
 				element_id = getattr(activity.activity_dto, self.color_key.key)
 				if self.color_key == AXIS_DATE:
@@ -117,7 +118,7 @@ class ColorManager():
 			value = getattr(activity.full_activity, self.color_key.key)
 			return self._get_color_continuous(value)
 		else:
-			print ("unknwon datasource:",self.color_key.datasource)
+			print ("unknown datasource:",self.color_key.datasource)
 			return "blue"
 		#else:
 		#	# something went wrong
