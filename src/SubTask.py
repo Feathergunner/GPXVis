@@ -26,6 +26,7 @@ class SubTask():
 		return retstr
 
 	def start_progress(self) -> None:
+		self.outputfilepath = None
 		self.progress = 0
 		self.children.clear()
 
