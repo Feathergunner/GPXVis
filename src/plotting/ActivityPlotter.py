@@ -847,26 +847,42 @@ class ActivityDataPlotter(ActivityPlotter):
 
 
 class AggregatedActivityPlotter(ActivityPlotter):
-	def __init__(self, activities:list, apso:AggregatedPlotSpecificationObject):
+	def __init__(self, activities:list, apso:AggregatedPlotSpecificationObject, activities_reference:list|None=None):
 		if not apso.key_x.datasource == AS.AxisDataSource.ACTIVITY_DTO:
 			raise Exception("Error: key_x.datasource is not a precomputed value!")
 		if not apso.key_y.datasource == AS.AxisDataSource.ACTIVITY_DTO:
 			raise Exception("Error: key_y.datasource is not a precomputed value!")
 		super().__init__(activities)
 		self.apso = apso
+		self.activities_reference = activities_reference
 		self.plottype = "lineplot"
 		
 	def _construct_plotdata(self):
-		sum_y = 0
-		for activity in self.activities:
-			activity.construct_aggregated_plotpoint(sum_y, self.apso, self.cm)
-			sum_y = activity.ys[0]
-		self.min_x = min([activity.xs[0] for activity in self.activities])
-		self.max_x = max([activity.xs[0] for activity in self.activities])
-		self.min_y = min([activity.ys[0] for activity in self.activities])
-		self.max_y = max([activity.ys[0] for activity in self.activities])
+		def _construct_plotdata_for_(activities):	
+			sum_y = 0
+			base_year = self.activities[0].activity_dto.datetime.year
+			print (base_year)
+			for activity in activities:
+				activity.construct_aggregated_plotpoint(sum_y, self.apso, self.cm)
+				if self.apso.key_x == AS.AXIS_DATE:
+					# brute force x key value:
+					activity.xs[0] = activity.xs[0].replace(year=base_year)
+				sum_y = activity.ys[0]
+			min_x = min([activity.xs[0] for activity in activities])
+			max_x = max([activity.xs[0] for activity in activities])
+			min_y = min([activity.ys[0] for activity in activities])
+			max_y = max([activity.ys[0] for activity in activities])
+			return (min_x, max_x, min_y, max_y)	
 
-	def construct_plot(self, axes, min_x, max_x) -> None:
+		(self.min_x, self.max_x, self.min_y, self.max_y) = _construct_plotdata_for_(self.activities)
+		if self.activities_reference is not None:
+			(ref_min_x, ref_max_x, ref_min_y, ref_max_y) = _construct_plotdata_for_(self.activities_reference)
+			self.min_x = min(self.min_x, ref_min_x)
+			self.max_x = max(self.max_x, ref_max_x)
+			self.min_y = min(self.min_y, ref_min_y)
+			self.max_y = max(self.max_y, ref_max_y)
+
+	def construct_plot(self, axes, min_x=None, max_x=None) -> None:
 		self.cm = CM.ColorManager(self, self.apso)
 		self._construct_plotdata()
 		self._setup_plot_axes_adaptive(self.apso, axes, (min_x, max_x))
@@ -874,9 +890,14 @@ class AggregatedActivityPlotter(ActivityPlotter):
 		axes.set_ylabel("Cumulative activity "+self.apso.key_y.get_label_with_unit())
 
 		# plot data:
-		xs = [act.xs for act in self.activities]
-		ys = [act.ys for act in self.activities]
-		axes.plot(xs, ys)
+		xs = [act.xs[0] for act in self.activities]
+		ys = [act.ys[0] for act in self.activities]
+		axes.plot(xs, ys, label=str(self.activities[0].activity_dto.datetime.year), zorder=2)
+		if self.activities_reference is not None:
+			xs_ref = [act.xs[0] for act in self.activities_reference]
+			ys_ref = [act.ys[0] for act in self.activities_reference]
+			axes.plot(xs_ref, ys_ref, color="0.65", label=str(self.activities_reference[0].activity_dto.datetime.year), zorder=1)
+			axes.legend()
 
 	def plot_data(self, filename_prefix:str="") -> str:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.apso.dpi)
@@ -1160,8 +1181,8 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		# cumulative distances during the year:
 		ax_aggregated_distance = fig.add_subplot(grid[2,:])
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS)
-		aap = AggregatedActivityPlotter(self.activities, apso)
-		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)
+		aap = AggregatedActivityPlotter(self.activities, apso, self.activities_reference)
+		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)#(self.date_min.month, self.date_min.day), (self.date_max.month, self.date_max.day))
 		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold")
 
 		# plot activity distribution by distance:
