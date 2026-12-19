@@ -26,6 +26,10 @@ from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI
 
 MONTHCODES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dez"]
 
+COLOR_COUNT = "tab:orange"
+COLOR_DISTANCE = "tab:blue"
+COLOR_ELEVATION = "tab:green"
+
 def get_calendar_month_bars(month_keys:list[tuple[int, int]]) -> tuple[list[datetime], list[int]]:
 	"""Return month-start positions and exact calendar widths in days."""
 	starts = [datetime(year, month, 1) for year, month in month_keys]
@@ -917,6 +921,10 @@ class AggregatedActivityPlotter(ActivityPlotter):
 			ys_ref = [act.ys[0] for act in self.activities_reference]
 			axes.plot(xs_ref, ys_ref, color="0.65", label=str(self.activities_reference[0].activity_dto.datetime.year), zorder=1)
 			axes.legend()
+		if self.apso.key_x == AS.AXIS_DATE:
+			axes.set_xlabel("Month")
+			date_strs = [date.get_text() for date in axes.get_xticklabels()]
+			axes.set_xticklabels([date_str.split("-")[2]+"."+MONTHCODES[int(date_str.split("-")[1])-1] for date_str in date_strs[:-1]]+[""])
 
 	def plot_data(self, filename_prefix:str="") -> str:
 		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.apso.dpi)
@@ -970,15 +978,15 @@ class ActivityBarPlotter(ActivityPlotter):
 		ax_elevation.spines["right"].set_position(("outward", 62))
 		indices = np.arange(len(self.months))
 		width = 0.22
-		ax_count.bar(indices - width, self.bins_count, width, color="tab:blue", label="Activities")
-		ax_distance.bar(indices, self.bins_distance, width, color="tab:orange", label="Distance (km)")
-		ax_elevation.bar(indices + width, self.bins_elevation, width, color="tab:green", label="Elevation (m)")
+		ax_count.bar(indices - width, self.bins_count, width, color=COLOR_COUNT, label="Activities")
+		ax_distance.bar(indices, self.bins_distance, width, color=COLOR_DISTANCE, label="Distance (km)")
+		ax_elevation.bar(indices + width, self.bins_elevation, width, color=COLOR_ELEVATION, label="Elevation (m)")
 		ax_count.set_xticks(indices)
 		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in self.months]
 		ax_count.set_xticklabels(month_labels, rotation=45, ha="right")
-		ax_count.set_ylabel("Number of Activities", color="tab:blue")
-		ax_distance.set_ylabel("Distance (km)", color="tab:orange")
-		ax_elevation.set_ylabel("Elevation gain (m)", color="tab:green")
+		ax_count.set_ylabel("Number of Activities", color=COLOR_COUNT)
+		ax_distance.set_ylabel("Distance (km)", color=COLOR_DISTANCE)
+		ax_elevation.set_ylabel("Elevation gain (m)", color=COLOR_ELEVATION)
 		ax_count.set_title("Monthly activity", loc="left", fontweight="bold")
 		ax_count.grid(axis="y", linestyle="--", alpha=0.35)
 		max_count = max(self.bins_count, default=0)
@@ -1047,7 +1055,7 @@ class ActivityDistanceTrendPlotter(ActivityPlotter):
 		else:
 			trend_dates, trend_values, trend_month_dates, trend_month_widths, trend_month_values = [], [], [], [], []
 
-		axes.bar(trend_month_dates, trend_month_values, width=trend_month_widths, align="edge", color="tab:blue", alpha=0.65,
+		axes.bar(trend_month_dates, trend_month_values, width=trend_month_widths, align="edge", color=COLOR_DISTANCE, alpha=0.6,
 			edgecolor="black", linewidth=0.5, label="Monthly total distance")
 		if trend_month_dates:
 			axes.set_xlim(trend_month_dates[0]-timedelta(days=7), trend_month_dates[-1]+timedelta(days=trend_month_widths[-1]+7))
@@ -1055,7 +1063,7 @@ class ActivityDistanceTrendPlotter(ActivityPlotter):
 			axes.set_xticks(month_midpoints)
 			axes.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in trend_months])
 		if trend_dates:
-			axes.plot(trend_dates, trend_values, color="tab:orange", linewidth=1.6, label="Trailing 7-day distance")
+			axes.plot(trend_dates, trend_values, color=COLOR_DISTANCE, linewidth=1.6, label="Trailing 7-day distance")
 			axes.scatter([a.activity_dto.datetime for a in dated_activities],
 				[(a.activity_dto.distance_km or 0) for a in dated_activities],
 				color="red", s=20, alpha=0.8, label="Individual activities", zorder=4)
@@ -1081,8 +1089,8 @@ class ActivityDistributionPlotter(ActivityPlotter):
 		"ELEVATION" : 100
 	}
 	plot_colors = {
-		"DISTANCE" : "purple",
-		"ELEVATION" : "green"
+		"DISTANCE" : COLOR_DISTANCE,
+		"ELEVATION" : COLOR_ELEVATION
 	}
 	plot_titles = {
 		"DISTANCE" : "Activity distribution by distance",
@@ -1103,14 +1111,14 @@ class ActivityDistributionPlotter(ActivityPlotter):
 		if self.type == "DISTANCE":
 			data = [a.activity_dto.distance_km for a in self.activities]
 		elif self.type == "ELEVATION":
-			data = [max(0, int(a.activity_dto.elevation or 0)) for a in self.activities if a.activity_dto.elevation is not None]
+			data = [int(a.activity_dto.elevation) for a in self.activities if a.activity_dto.elevation is not None]
 		binsize = ActivityDistributionPlotter.bin_sizes[self.type]
 		max_value = max(data, default=0)
 		number_of_bins = max(1, int(np.ceil(max_value/binsize)))
 		bin_edges = np.arange(number_of_bins + 1) * binsize
 		counts, _ = np.histogram(data, bins=bin_edges)
 		positions = np.arange(number_of_bins)
-		axes.bar(positions, counts, width=0.9, color="tab:"+ActivityDistributionPlotter.plot_colors[self.type])
+		axes.bar(positions, counts, width=0.9, color=ActivityDistributionPlotter.plot_colors[self.type])
 		axes.set_xticks(positions)
 		axes.set_xticklabels([f"{i*binsize}–{(i+1)*binsize}" for i in positions], rotation=35, ha="right")
 		axes.set_title(ActivityDistributionPlotter.plot_titles[self.type], loc="left", fontweight="bold")
@@ -1198,14 +1206,14 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		# cumulative distances during the year:
 		ax_aggregated_distance = fig.add_subplot(grid[2,0])
-		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS, color="purple")
+		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_DISTANCE)
 		aap = AggregatedActivityPlotter(self.activities, apso, self.activities_reference)
 		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)#(self.date_min.month, self.date_min.day), (self.date_max.month, self.date_max.day))
 		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold")
 
 		# cumulative distances during the year:
 		ax_aggregated_elevation = fig.add_subplot(grid[2,1])
-		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_ELEVATIONGAIN_ACTIVITY, AS.AXIS_NOAXIS, color="green")
+		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_ELEVATIONGAIN_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_ELEVATION)
 		aap = AggregatedActivityPlotter(self.activities, apso, self.activities_reference)
 		aap.construct_plot(ax_aggregated_elevation, self.date_min, self.date_max)#(self.date_min.month, self.date_min.day), (self.date_max.month, self.date_max.day))
 		ax_aggregated_elevation.set_title("Cumulative Elevation", loc="left", fontweight="bold")
