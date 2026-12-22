@@ -165,8 +165,8 @@ class AppInputManagerDistancePlot(AppInputManager):
 
 	def run_plotter(self):
 		activities = [Plotter.Activity(activity, []) for activity in self.activities]
-		plotter = Plotter.ActivityDistanceTrendPlotter(activities, self.date_min, self.date_max)
-		prefix = "distance_trend_" + self.filename_prefix
+		plotter = Plotter.ActivityTrendPlotter(activities, self.date_min, self.date_max)
+		prefix = "activity_trend_" + self.filename_prefix
 		self.add_task_child(plotter)
 		self.outputfilepath = plotter.plot_data(filename_prefix=prefix)
 		self.finish_progress()

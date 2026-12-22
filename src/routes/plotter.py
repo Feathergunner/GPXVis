@@ -193,7 +193,7 @@ def run_PortraitBuilder():
 		records_reference = DBH.get_recorddata_for_activities([act.id for act in activities_reference], athlete_ids)
 		aim_portrait.set_references(activities_reference, records_reference)
 	aim_portrait.set_activities(activities)
-	aim_portrait.set_portrait_data(records, athlete_name, activity_type_name, date_min, date_max)
+	aim_portrait.set_portrait_data(records, athlete_name, activity_type_name, date_min.date(), date_max.date())
 	aim_portrait.set_filename_prefix(filename)
 
 	current_job = aim_portrait

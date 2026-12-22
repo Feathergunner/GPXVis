@@ -330,7 +330,7 @@ AXIS_CADENCE_SPLIT = AxisSpecs(
 
 AXIS_LENGTH_ACTIVITY = AxisSpecs(
 	"distance_km",
-	"length",
+	"distance",
 	"km",
 	lambda val: f"{val:.2f}",
 	datasource = AxisDataSource.ACTIVITY_DTO,
@@ -453,7 +453,7 @@ AXIS_DATE = AxisSpecs(
 	"datetime",
 	"date",
 	"YYYY-MM-DD",
-	lambda val: val.date(),
+	lambda val: val.date() if isinstance(val, datetime.datetime) else val,
 	datasource = AxisDataSource.ACTIVITY_DTO,
 	spacial_cat = True,
 	color_cont = True)
