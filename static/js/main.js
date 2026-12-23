@@ -245,7 +245,6 @@ async function runDistancePlotter(plotType) {
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({
 			activity_ids: getFromSelection("cb_activity_id"),
-			plot_type: plotType,
 			date_min: document.getElementById("inputDateMin").value,
 			date_max: document.getElementById("inputDateMax").value,
 			filename: document.getElementById("input_filename").value

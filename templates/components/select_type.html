@@ -1,13 +1,11 @@
 <div class="panel floating">
-    <h3>Select activity type:</h3>
+	<h3>Select activity type:</h3>
 	{% for type in activity_types %}
-	<!---<label>--->
 	<form id="form_select_type">
 		<input type="checkbox" id="checkbox_type_id" name="type_id" value="{{ type.id }}" required
 		{% if type.id==default_setting.activitytype_id  %}checked{% endif %}>
 		{{ type.name }}
 	</form>
-	<!---</label>--->
 	<br>
 	{% else %}
 	<p>No activity types found.</p>

@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-import string
 
 from datetime import timedelta
-from typing_extensions import NoDefault
 
 import gpxpy
 import numpy as np

@@ -1290,8 +1290,8 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(18, 18 + heatmap_height), constrained_layout=True)
-		grid = fig.add_gridspec(6, 2, height_ratios=[3, 2, 3, 2, 4, heatmap_height])
+		fig = plt.figure(figsize=(15, 15 + heatmap_height), constrained_layout=True)
+		grid = fig.add_gridspec(6, 2, height_ratios=[3, 2, 2, 3, 4, heatmap_height])
 		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
 		fig.suptitle(
 			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}", fontsize=20, fontweight="bold")
