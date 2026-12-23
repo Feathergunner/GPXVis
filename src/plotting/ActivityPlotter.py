@@ -1156,25 +1156,72 @@ class RecordTrendPlotter(TrendPlotter):
 		categories_sorted_by_distance = sorted([c for c in category_distances.keys()], key=lambda val: category_distances[val])
 		#colors_by_category = {c: COLORS_PROGRESS[i] for c, i in sorted([c for c in category_distances.keys() key:lambda val: category_distances[val]])}
 		colors_by_category = {c: COLORS_PROGRESS[id] for id, c in enumerate(categories_sorted_by_distance)}
-		for category in best_records_by_month.keys():
+
+		n_types = len(categories_sorted_by_distance)
+		category_ylims = []#[[min(best_records_by_month[categories_sorted_by_distance[i]])*0.9, max(categories_sorted_by_distance[i])*1.1] for i in range(n_types)]
+		for i in range(n_types):
+			print (i, categories_sorted_by_distance[i])
+			_min = 0.9*min(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
+			_max = 1.1*max(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
+			print (_min, _max)
+			category_ylims.append([_min, _max])
+
+		axis_relvsize = 1.0/n_types
+		axes.set_axis_off()
+
+		# create subaxis for each recordtype:
+		subaxes = []
+		for i in range(n_types):
+			if i == 0:
+				ax_i = axes.inset_axes([0, i*axis_relvsize, 1, axis_relvsize])
+			else:
+				ax_i = axes.inset_axes([0, i*axis_relvsize, 1, axis_relvsize], sharex=subaxes[0])
+				# Hide duplicate borders and x-axis labels
+				ax_i.spines["bottom"].set_visible(False)
+				ax_i.tick_params(labelbottom=False, bottom=False)
+			subaxes.append(ax_i)
+		
+			category = categories_sorted_by_distance[i]
+			# construct plotdata:
 			xs = [date(m[0],m[1],1) for m in best_records_by_month[category]]
 			ys = [best_records_by_month[category][m].time for m in best_records_by_month[category]]
-			axes.plot(xs, ys, linewidth=1, color=colors_by_category[category], alpha=0.2)
-			axes.scatter(xs, ys, color=colors_by_category[category], label=category)
+			# configure axis dimension, ticks and ticklabels:
+			y_min = 0.9*min(ys)
+			y_max = 1.1*max(ys)
+			y_range = y_max-y_min
+			if y_range < 30:
+				stepsize = 10
+			elif y_range < 60:
+				stepsize = 15
+			elif y_range < 120:
+				stepsize = 30
+			elif y_range < 300:
+				stepsize = 60
+			elif y_range < 600:
+				stepsize = 120
+			elif y_range < 900:
+				stepsize = 180
+			elif y_range < 1800:
+				stepsize = 300
+			elif y_range < 2700:
+				stepsize = 600
+			elif stepsize < 3600:
+				stepsize = 1200
+			else:
+				stepsize = 1800
+			y_ticks = [i for i in range(int(y_min), int(y_max)) if i%stepsize == 0]
+			ax_i.set_yticks(y_ticks)
+			ax_i.set_yticklabels([format_time_hours(t, True) for t in y_ticks])
+			ax_i.set_ylim(y_min, y_max)
+			ax_i.plot(xs, ys, linewidth=1, color=colors_by_category[category], alpha=0.2)
+			ax_i.scatter(xs, ys, color=colors_by_category[category], label=category)
+			ax_i.grid(alpha=0.3, linestyle="--")
 
-		axes.set_yscale("log")
-		# configure plot labels:
+		# set plot labels:
 		axes.set_title("Monthly records", loc="left", fontweight="bold")
-		#axes.set_xticks([m for m in self.months])
-		axes.set_xticks([month for month in self.month_dates])
-		axes.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in self.months], rotation=5)
-		yticks = [180, 240, 300, 360, 480, 600, 900, 1200, 1800, 2400, 3600, 4500, 5400, 6300, 7200, 9000, 10800, 12600, 14400]
-		axes.set_yticks(yticks)
-		axes.set_yticklabels([format_time_hours(t, True) for t in yticks])
 		axes.set_xlabel("Month")
 		axes.set_ylabel("Time")
 
-		axes.grid(alpha=0.3, linestyle="--")
 		axes.legend(loc="best")
 
 
