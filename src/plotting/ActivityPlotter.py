@@ -1160,10 +1160,8 @@ class RecordTrendPlotter(TrendPlotter):
 		n_types = len(categories_sorted_by_distance)
 		category_ylims = []#[[min(best_records_by_month[categories_sorted_by_distance[i]])*0.9, max(categories_sorted_by_distance[i])*1.1] for i in range(n_types)]
 		for i in range(n_types):
-			print (i, categories_sorted_by_distance[i])
 			_min = 0.9*min(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
 			_max = 1.1*max(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
-			print (_min, _max)
 			category_ylims.append([_min, _max])
 
 		axis_relvsize = 1.0/n_types
@@ -1209,20 +1207,21 @@ class RecordTrendPlotter(TrendPlotter):
 				stepsize = 1200
 			else:
 				stepsize = 1800
+			ax_i.set_xticks([month for month in self.month_dates])
+			ax_i.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in self.months], rotation=5)
 			y_ticks = [i for i in range(int(y_min), int(y_max)) if i%stepsize == 0]
 			ax_i.set_yticks(y_ticks)
 			ax_i.set_yticklabels([format_time_hours(t, True) for t in y_ticks])
 			ax_i.set_ylim(y_min, y_max)
 			ax_i.plot(xs, ys, linewidth=1, color=colors_by_category[category], alpha=0.2)
 			ax_i.scatter(xs, ys, color=colors_by_category[category], label=category)
+			ax_i.legend(loc="upper left")
 			ax_i.grid(alpha=0.3, linestyle="--")
 
 		# set plot labels:
 		axes.set_title("Monthly records", loc="left", fontweight="bold")
 		axes.set_xlabel("Month")
 		axes.set_ylabel("Time")
-
-		axes.legend(loc="best")
 
 
 class ActivityDistributionPlotter(ActivityPlotter):
