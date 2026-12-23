@@ -22,7 +22,7 @@ from src.misc import ensure_dir_exists, ensure_unique_filename, get_sanitized_va
 
 from src.plotting import ColorManager as CM
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS, SUBFOLDER_PORTRAIT
+from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, MAP_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_MAPS, SUBFOLDER_ANIMATIONS, SUBFOLDER_PORTRAIT, COLORS_PROGRESS
 
 MONTHCODES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dez"]
 
@@ -1036,23 +1036,36 @@ class ActivityBarPlotter(ActivityPlotter):
 		return outputpath
 
 
-class ActivityTrendPlotter(ActivityPlotter):
-	"""Plot monthly activity totals and trailing seven-day totals."""
+class TrendPlotter(ActivityPlotter):
 	def __init__(self, activities:list, date_min:date, date_max:date):
 		if date_max < date_min:
 			raise ValueError("The trend end date must be on or after the start date.")
 		self.date_min = date_min
 		self.date_max = date_max
 		super().__init__(activities)
-		dated = [a for a in self.activities if a.activity_dto.datetime is not None]
-		self.dated = [a for a in dated if self.date_min <= a.activity_dto.datetime.date() <= self.date_max]
-		# get all months:
+
+		# initialize data structure for monthly aggregates
+		dated_activities = [a for a in self.activities if a.activity_dto.datetime is not None]
+		dates = [a.activity_dto.datetime.date() for a in dated_activities]
+		if self.date_min is None:
+			self.date_min = min(dates)
+		if self.date_max is None:
+			self.date_max = max(dates)
+		self.activities = [a for a in dated_activities if self.date_min <= a.activity_dto.datetime.date() <= self.date_max]
+		# self.months: tuples of (year, month)
 		self.months = []
 		cursor = self.date_min.replace(day=1)
 		while cursor <= self.date_max.replace(day=1):
 			self.months.append((cursor.year, cursor.month))
 			cursor = cursor.replace(year=cursor.year + (cursor.month == 12), month=cursor.month % 12 + 1)
+		# month_dates: list of dates of the first day of each month, for positioning bars on a time-axis
+		# month_widths: widths of monthly bars, adjusted for the correct number of days on a time-axis
 		self.month_dates, self.month_widths = get_calendar_month_bars(self.months)
+
+class ActivityTrendPlotter(TrendPlotter):
+	"""Plot monthly activity totals and trailing seven-day totals."""
+	def __init__(self, activities:list, date_min:date, date_max:date):
+		super().__init__(activities, date_min, date_max)
 
 	def construct_plot(self,
 			axes,
@@ -1071,7 +1084,7 @@ class ActivityTrendPlotter(ActivityPlotter):
 		xs = []
 		ys = []
 		# parse activities:
-		for activity in self.dated:
+		for activity in self.activities:
 			day = activity.activity_dto.datetime.date()
 			value = getattr(activity.activity_dto, key_y.key)
 			if value is None:
@@ -1116,6 +1129,53 @@ class ActivityTrendPlotter(ActivityPlotter):
 		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
 		result_filename = ensure_unique_filename(outputfolder, (filename_prefix or "activity") + "_trend")
 		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+
+
+class RecordTrendPlotter(TrendPlotter):
+	def __init__(self, activities:list, records:list, date_min:date, date_max:date):
+		self.records = records
+		super().__init__(activities, date_min, date_max)
+
+	def construct_plot(self, axes) -> None:
+		"""Plot the fastest saved time per record category and calendar month."""
+		best_records_by_month = {}
+		category_distances = {}
+		for record in self.records:
+			month = (record.datetime.year, record.datetime.month)
+			if record.datetime is None or record.time is None or record.time <= 0:
+				continue
+			category = record.rtype_name
+			if category not in best_records_by_month:
+				best_records_by_month[category] = {}
+				category_distances[category] = record.rtype_distance
+			if month not in best_records_by_month[category]:
+				best_records_by_month[category][month] = None
+			if best_records_by_month[category][month] is None or record.time < best_records_by_month[category][month].time:
+				best_records_by_month[category][month] = record
+
+		categories_sorted_by_distance = sorted([c for c in category_distances.keys()], key=lambda val: category_distances[val])
+		#colors_by_category = {c: COLORS_PROGRESS[i] for c, i in sorted([c for c in category_distances.keys() key:lambda val: category_distances[val]])}
+		colors_by_category = {c: COLORS_PROGRESS[id] for id, c in enumerate(categories_sorted_by_distance)}
+		for category in best_records_by_month.keys():
+			xs = [date(m[0],m[1],1) for m in best_records_by_month[category]]
+			ys = [best_records_by_month[category][m].time for m in best_records_by_month[category]]
+			axes.plot(xs, ys, linewidth=1, color=colors_by_category[category], alpha=0.2)
+			axes.scatter(xs, ys, color=colors_by_category[category], label=category)
+
+		axes.set_yscale("log")
+		# configure plot labels:
+		axes.set_title("Monthly records", loc="left", fontweight="bold")
+		#axes.set_xticks([m for m in self.months])
+		axes.set_xticks([month for month in self.month_dates])
+		axes.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in self.months], rotation=5)
+		yticks = [180, 240, 300, 360, 480, 600, 900, 1200, 1800, 2400, 3600, 4500, 5400, 6300, 7200, 9000, 10800, 12600, 14400]
+		axes.set_yticks(yticks)
+		axes.set_yticklabels([format_time_hours(t, True) for t in yticks])
+		axes.set_xlabel("Month")
+		axes.set_ylabel("Time")
+
+		axes.grid(alpha=0.3, linestyle="--")
+		axes.legend(loc="best")
 
 
 class ActivityDistributionPlotter(ActivityPlotter):
@@ -1230,8 +1290,8 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(16, 18 + heatmap_height), constrained_layout=True)
-		grid = fig.add_gridspec(5, 2, height_ratios=[3, 2, 3, 2, heatmap_height])
+		fig = plt.figure(figsize=(18, 18 + heatmap_height), constrained_layout=True)
+		grid = fig.add_gridspec(6, 2, height_ratios=[3, 2, 3, 2, 4, heatmap_height])
 		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
 		fig.suptitle(
 			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}", fontsize=20, fontweight="bold")
@@ -1366,6 +1426,11 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		format_table(record_table)
 		vertical_index += 1
 
+		ax_record_trend = fig.add_subplot(grid[vertical_index, :])
+		rtp = RecordTrendPlotter(self.activities, self.records, self.date_min, self.date_max)
+		rtp.construct_plot(ax_record_trend)
+		vertical_index += 1
+
 		# heatmap:
 		# Keep the heatmap full width and give its month rows enough height to
 		# make each hourly cell closer to square. Place the color scale in a
@@ -1374,7 +1439,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
 		athmp.construct_plot(ax_heat)
-		ax_heat.set_title("When You Get Moving", loc="left", fontweight="bold")
+		ax_heat.set_title("Active Hours", loc="left", fontweight="bold")
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
 		fig.colorbar(ax_heat.get_images()[0], cax=colorbar_axis, label="Activities during the hour")
 
