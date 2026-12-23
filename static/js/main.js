@@ -153,8 +153,13 @@ async function renameActivities() {
 	});
 }
 
-async function reinitializeActivities() {
-	const response = await fetch("/api/database/reinitialize_activities", {	method: "POST"});
+async function reinitializeRecords() {
+	const response = await fetch("/api/database/reinitialize_records", {	method: "POST"});
+	monitorProgress();
+}
+
+async function regeneratePreviews() {
+	const response = await fetch("/api/database/regenerate_previews", {	method: "POST"});
 	monitorProgress();
 }
 

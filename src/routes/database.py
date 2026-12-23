@@ -51,16 +51,29 @@ def delete_activities():
 		"status": "ok"
 	}
 
-@bp_database.route("/api/database/reinitialize_activities", methods=["POST"])
-def reinitialize_activities():
+@bp_database.route("/api/database/reinitialize_records", methods=["POST"])
+def reinitialize_records():
 	global current_job
 
 	app = current_app._get_current_object()
-	job = AU.ActivityReinitializer(app)
+	ar = AU.ActivityReinitializer(app)
 	# set global before starting background work
-	current_job = job
-	job.start_progress()
-	thread = threading.Thread(target=job.reinitialize_activities, daemon=True)
+	current_job = ar
+	ar.start_progress()
+	thread = threading.Thread(target=ar.recompute_records, daemon=True)
+	thread.start()
+	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
+
+@bp_database.route("/api/database/regenerate_previews", methods=["POST"])
+def regenerate_previews():
+	global current_job
+
+	app = current_app._get_current_object()
+	ar = AU.ActivityReinitializer(app)
+	# set global before starting background work
+	current_job = ar
+	ar.start_progress()
+	thread = threading.Thread(target=ar.regenerate_previews, daemon=True)
 	thread.start()
 	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
 
