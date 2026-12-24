@@ -20,6 +20,11 @@
 		</div>
 		<button onclick="createRecordCategory()">Create record category</button>
 	</div>
+	<div class="panel">
+		<h3>Manage Record Categories</h3>
+		{% include "components/select_recordtype.html" %}
+		<button onclick="deleteRecordCategory()" class="bg_warning">Delete selected record categories</button>
+	</div>
 
 	<h1>Database Management</h1>
 	{% include "components/query_selection_activity.html" %}

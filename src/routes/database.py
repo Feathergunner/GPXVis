@@ -25,6 +25,7 @@ def database():
 		athletes=_athletes,
 		activity_types=_activity_types,
 		activity_years=DBH.get_activity_years(),
+		recordtypes=DBH.get_recordtypes_by_(),
 		default_setting=_defaults)
 
 @bp_database.route("/api/database/delete_athletes", methods=["POST"])
@@ -39,6 +40,14 @@ def delete_athletes():
 def delete_types():
 	activity_type_ids = request.get_json().get("activity_type_ids", "")
 	DBH.delete_types(activity_type_ids)
+	return {
+		"status": "ok"
+	}
+
+@bp_database.route("/api/database/delete_recordtypes", methods=["POST"])
+def delete_recordtypes():
+	recordtype_ids = request.get_json().get("recordtype_ids", "")
+	DBH.delete_recordtypes([int(rt_id) for rt_id in recordtype_ids])
 	return {
 		"status": "ok"
 	}

@@ -1,0 +1,13 @@
+<div class="cleanpanel">
+	<form id="form_select_recordtype">
+		{% for rtype in recordtypes %}
+			<input type="checkbox" name="rectordtype_select" value="{{ rtype.id }}">
+			{% for atype in activity_types %}
+				{% if atype.id == rtype.activitytype_id %}
+					{{ rtype.name}} ( {{atype.name }})<br>
+				{% endif %}
+			{% endfor %}
+		{% endfor %}
+	</form>
+</div>
+

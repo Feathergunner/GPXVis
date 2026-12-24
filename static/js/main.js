@@ -153,6 +153,19 @@ async function renameActivities() {
 	});
 }
 
+async function deleteRecordCategory() {
+	const response = await fetch("/api/database/delete_recordtypes",{
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json"
+		},
+		body: JSON.stringify({
+			recordtype_ids: getFromSelection("rectordtype_select")
+		})
+	});
+
+}
+
 async function reinitializeRecords() {
 	const response = await fetch("/api/database/reinitialize_records", {	method: "POST"});
 	monitorProgress();

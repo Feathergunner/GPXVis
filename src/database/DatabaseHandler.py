@@ -311,6 +311,20 @@ def get_recordtypes_by_activitytypename(activitytypename:str|None=None):
 	activitytype_id = db.session.execute(db.select(ActivityType.id).where(ActivityType.name == activitytypename)).scalar_one_or_none()
 	return get_recordtypes_by_(activitytype_id)
 
+def delete_recordtypes(recordtype_ids:list):
+	'''
+	Deletes a recordtype and all corresponding recorddata.
+	'''
+	# find recordtype:
+	recordtypes_to_delete = db.session.execute(db.select(RecordType).where(RecordType.id.in_(recordtype_ids))).scalars()
+	for recordtype in recordtypes_to_delete:
+		db.session.delete(recordtype)
+	# find corresponding recorddata:
+	recorddata_to_delete = db.session.execute(db.select(RecordData).where(RecordData.recordtype_id.in_(recordtype_ids))).scalars()
+	for record in recorddata_to_delete:
+		db.session.delete(record)
+	db.session.commit()
+
 
 ### RECORD DATA ###
 
