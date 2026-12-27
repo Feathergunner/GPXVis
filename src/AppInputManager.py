@@ -5,6 +5,7 @@ from src.SubTask import SubTask
 
 from src import ActivityPath as AP
 from src.plotting import ActivityPlotter as Plotter
+from src.plotting import DataPortraitBuilder as PortraitBuilder
 from src.plotting import AxisSpecs
 
 class AppInputManager(SubTask):
@@ -132,45 +133,45 @@ class AppInputManagerActivityData(AppInputManager):
 		self.finish_progress()
 		return self.outputfilepath
 
-class AppInputManagerBarPlot(AppInputManager):
-	def __init__(self):
-		super().__init__("AppInputManagerBarPlot",1)
+#class AppInputManagerBarPlot(AppInputManager):
+#	def __init__(self):
+#		super().__init__("AppInputManagerBarPlot",1)
+#
+#	def run_plotter(self):
+#		nodelists = [[] for act in self.activities]#[AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
+#		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
+#		# create dummy bso:
+#		bso = PortraitBuilder.BarplotSpecificationObject(None,None,None)
+#		plotter = PortraitBuilder.ActivityAggregatedPlotter(activities, bso)
+#		self.add_task_child(plotter)
+#		self.outputfilepath = plotter.plot_data(filename_prefix="barplot_"+self.filename_prefix)
+#		self.finish_progress()
+#		return self.outputfilepath
 
-	def run_plotter(self):
-		nodelists = [[] for act in self.activities]#[AP.construct_pathnodes_from_activitydto(act_dto) for act_dto in self.activities]
-		activities = [Plotter.Activity(self.activities[i], nodelists[i]) for i in range(len(self.activities))]
-		# create dummy bso:
-		bso = Plotter.BarplotSpecificationObject(None,None,None)
-		plotter = Plotter.ActivityAggregatedPlotter(activities, bso)
-		self.add_task_child(plotter)
-		self.outputfilepath = plotter.plot_data(filename_prefix="barplot_"+self.filename_prefix)
-		self.finish_progress()
-		return self.outputfilepath
-
-class AppInputManagerDistancePlot(AppInputManager):
-	"""Manage either distance trend or distance distribution plotting."""
-	def __init__(self):
-		super().__init__("AppInputManagerDistancePlot", 1)
-		self.date_min = None
-		self.date_max = None
-
-	def set_plot_type(self, plot_type:str):
-		if plot_type not in ("trend", "distribution"):
-			raise ValueError("Unknown distance plot type")
-		self.plot_type = plot_type
-
-	def set_date_range(self, date_min=None, date_max=None):
-		self.date_min = date_min
-		self.date_max = date_max
-
-	def run_plotter(self):
-		activities = [Plotter.Activity(activity, []) for activity in self.activities]
-		plotter = Plotter.ActivityTrendPlotter(activities, self.date_min, self.date_max)
-		prefix = "activity_trend_" + self.filename_prefix
-		self.add_task_child(plotter)
-		self.outputfilepath = plotter.plot_data(filename_prefix=prefix)
-		self.finish_progress()
-		return self.outputfilepath
+#class AppInputManagerDistancePlot(AppInputManager):
+#	"""Manage either distance trend or distance distribution plotting."""
+#	def __init__(self):
+#		super().__init__("AppInputManagerDistancePlot", 1)
+#		self.date_min = None
+#		self.date_max = None
+#
+#	def set_plot_type(self, plot_type:str):
+#		if plot_type not in ("trend", "distribution"):
+#			raise ValueError("Unknown distance plot type")
+#		self.plot_type = plot_type
+#
+#	def set_date_range(self, date_min=None, date_max=None):
+#		self.date_min = date_min
+#		self.date_max = date_max
+#
+#	def run_plotter(self):
+#		activities = [Plotter.Activity(activity, []) for activity in self.activities]
+#		plotter = Plotter.ActivityTrendPlotter(activities, self.date_min, self.date_max)
+#		prefix = "activity_trend_" + self.filename_prefix
+#		self.add_task_child(plotter)
+#		self.outputfilepath = plotter.plot_data(filename_prefix=prefix)
+#		self.finish_progress()
+#		return self.outputfilepath
 
 class AppInputManagerRecordData(AppInputManagerActivityData):
 	def __init__(self):
@@ -236,7 +237,7 @@ class AppInputManagerPortrait(AppInputManager):
 	def run_portrait_builder(self):
 		if not self.activities:
 			raise ValueError("No activities found for the selected filters and date range.")
-		plotter = Plotter.ActivityDataPortraitPlotter(
+		plotter = PortraitBuilder.ActivityDataPortraitPlotter(
 			activities=[Plotter.Activity(activity, []) for activity in self.activities],
 			activities_reference=([Plotter.Activity(activity, []) for activity in self.activities_reference]),
 			records=self.records,

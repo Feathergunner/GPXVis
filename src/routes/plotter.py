@@ -6,7 +6,6 @@ import threading
 from datetime import datetime
 
 from flask import Blueprint, request, jsonify, send_file, abort
-from sqlalchemy import DateTime
 
 from src import AppInputManager as AIM
 from src.database import DatabaseHandler as DBH
@@ -18,8 +17,8 @@ aim_rmap = AIM.AppInputManagerRouteMap()
 aim_ta = AIM.AppInputManagerTourAnimation()
 aim_ad = AIM.AppInputManagerActivityData()
 aim_rd = AIM.AppInputManagerRecordData()
-aim_bp = AIM.AppInputManagerBarPlot()
-aim_distance = AIM.AppInputManagerDistancePlot()
+#aim_bp = AIM.AppInputManagerBarPlot()
+#aim_distance = AIM.AppInputManagerDistancePlot()
 aim_portrait = AIM.AppInputManagerPortrait()
 
 bp_plotter = Blueprint("plotting", __name__)
@@ -94,42 +93,53 @@ def run_DataPlotter():
 
 @bp_plotter.route("/api/plotting/runBarPlotter", methods=["POST"])
 def run_BarPlotter():
-	global current_job
-	data = request.get_json()
-	activity_ids = data.get("activity_ids", "")
-	filename = data.get("filename", "")
-
-	aim_bp.set_activities(DBH.get_activities_by_ids(activity_ids))
-	aim_bp.set_filename_prefix(filename)
-
-	current_job = aim_bp
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_bp.run_plotter)
-	thread.start()
 	return jsonify({
-		"current_task": "BarPlotter",
-		"current_status": "started",
+		"current_task": "Nothing",
+		"current_status": "stopped",
 		"total_progress": 0
 	})
+
+	#global current_job
+	#data = request.get_json()
+	#activity_ids = data.get("activity_ids", "")
+	#filename = data.get("filename", "")
+#
+	#aim_bp.set_activities(DBH.get_activities_by_ids(activity_ids))
+	#aim_bp.set_filename_prefix(filename)
+#
+	#current_job = aim_bp
+	#current_job.start_progress()
+	#thread = threading.Thread(target=aim_bp.run_plotter)
+	#thread.start()
+	#return jsonify({
+	#	"current_task": "BarPlotter",
+	#	"current_status": "started",
+	#	"total_progress": 0
+	#})
 
 @bp_plotter.route("/api/plotting/runDistancePlotter", methods=["POST"])
 def run_DistancePlotter():
-	global current_job
-	data = request.get_json()
-	aim_distance.set_activities(DBH.get_activities_by_ids(data.get("activity_ids", [])))
-	aim_distance.set_filename_prefix(data.get("filename", ""))
-	date_min = datetime.fromisoformat(data["date_min"]).date() if data.get("date_min") else None
-	date_max = datetime.fromisoformat(data["date_max"]).date() if data.get("date_max") else None
-	aim_distance.set_date_range(date_min, date_max)
-	current_job = aim_distance
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_distance.run_plotter)
-	thread.start()
 	return jsonify({
-		"current_task": "DistancePlotter",
-		"current_status": "started",
+		"current_task": "Nothing",
+		"current_status": "stopped",
 		"total_progress": 0
 	})
+	#global current_job
+	#data = request.get_json()
+	#aim_distance.set_activities(DBH.get_activities_by_ids(data.get("activity_ids", [])))
+	#aim_distance.set_filename_prefix(data.get("filename", ""))
+	#date_min = datetime.fromisoformat(data["date_min"]).date() if data.get("date_min") else None
+	#date_max = datetime.fromisoformat(data["date_max"]).date() if data.get("date_max") else None
+	#aim_distance.set_date_range(date_min, date_max)
+	#current_job = aim_distance
+	#current_job.start_progress()
+	#thread = threading.Thread(target=aim_distance.run_plotter)
+	#thread.start()
+	#return jsonify({
+	#	"current_task": "DistancePlotter",
+	#	"current_status": "started",
+	#	"total_progress": 0
+	#})
 
 @bp_plotter.route("/api/plotting/runRecordPlotter", methods=["POST"])
 def run_RecordPlotter():
@@ -183,15 +193,22 @@ def run_PortraitBuilder():
 	activity_type_name = ", ".join(selected_type_names) if selected_type_names else "Activity"
 	date_min = datetime.fromisoformat(data["date_min"]) if data.get("date_min") else None
 	date_max = datetime.fromisoformat(data["date_max"]) if data.get("date_max") else None
-	if (date_min is not None and date_min.month == 1 and date_min.day == 1) and (date_max is not None and date_max.month == 12 and date_max.day == 31):
-		# date range spans full year, get reference year:
+	activities_reference = []
+	records_reference = []
+	if (
+		date_min is not None
+		and date_max is not None
+		and date_min.year == date_max.year
+		and (date_min.month, date_min.day) == (1, 1)
+		and (date_max.month, date_max.day) == (12, 31)
+	):
 		activities_reference = DBH.get_activities_by_(
 			athlete_ids=athlete_ids,
 			activitytype_ids=type_ids,
 			date_min=datetime(date_min.year - 1, 1, 1),
 			date_max=datetime(date_min.year, 1, 1))
 		records_reference = DBH.get_recorddata_for_activities([act.id for act in activities_reference], athlete_ids)
-		aim_portrait.set_references(activities_reference, records_reference)
+	aim_portrait.set_references(activities_reference, records_reference)
 	aim_portrait.set_activities(activities)
 	aim_portrait.set_portrait_data(records, athlete_name, activity_type_name, date_min.date(), date_max.date())
 	aim_portrait.set_filename_prefix(filename)
