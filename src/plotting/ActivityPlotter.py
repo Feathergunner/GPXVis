@@ -673,26 +673,26 @@ class ActivityPlotter(SubTask):
 
 
 class GraphPlotter(ActivityPlotter, ABC):
-	def __init__(self, activities:list, spec:GraphSpecificationObject|AggregatedPlotSpecificationObject):
+	def __init__(self, activities:list, spec:PlotSpecificationObject):
 		super().__init__(activities)
-		self.graph_spec = spec
+		self.graph_spec:PlotSpecificationObject = spec
 
 	def plot_data(self, filename_prefix:str="") -> str:
 		result_filename = self._construct_plotname(self.graph_spec, filename_prefix)
-		return self._export_graph(self.graph_spec, result_filename)
+		return self._export_graph(result_filename)
 
 	@abstractmethod
 	def construct_plot(self, axes) -> None:
 		"""Render the graph into caller-supplied axes."""
 
-	def _export_graph(self, spec:GraphSpecificationObject|AggregatedPlotSpecificationObject, result_filename:str) -> str:
+	def _export_graph(self, result_filename:str) -> str:
 		"""Render and save a standalone graph using an export-owned figure."""
-		figure, axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=spec.dpi)
+		figure, axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.graph_spec.dpi)
 		try:
 			self.construct_plot(axes)
-			outputfolder = os.path.join(spec.outputfolder, SUBFOLDER_GRAPHS)
+			outputfolder = os.path.join(self.graph_spec.outputfolder, SUBFOLDER_GRAPHS)
 			outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
-			figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=spec.dpi)
+			figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=self.graph_spec.dpi)
 		finally:
 			plt.close(figure)
 		self.finish_progress()
@@ -706,7 +706,7 @@ class ActivityDataPlotter(GraphPlotter):
 
 	def _construct_plotname(self, so, prefix:str) -> str:
 		plotname = super()._construct_plotname(so, prefix)
-		plotname += "_"+so.key_x.label+"_"+so.key_y.label
+		plotname += "_"+self.graph_spec.key_x.label+"_"+self.graph_spec.key_y.label
 		return plotname
 
 	def _construct_plotdata(self, mode:GraphMode) -> tuple[list[ActivityPlotData], AxisBounds, AxisBounds]:

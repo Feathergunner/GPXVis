@@ -9,10 +9,9 @@ from datetime import datetime
 from collections import defaultdict
 
 from src.misc import ensure_dir_exists, ensure_unique_filename, format_time_hours
-
-from src.plotting.ActivityPlotter import ActivityPlotter, AggregatedPlotSpecificationObject, AggregatedActivityPlotter, MONTHCODES
+from src.plotting.ActivityPlotter import ActivityPlotter, AggregatedPlotSpecificationObject, AggregatedActivityPlotter, GraphPlotter, PlotSpecificationObject, MONTHCODES
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import PLOT_WIDTH, PLOT_HEIGHT, PLOT_DPI, OUTPUT_BASE, SUBFOLDER_GRAPHS, SUBFOLDER_PORTRAIT, COLORS_PROGRESS
+from src.plotting.org_plotting import PLOT_DPI, OUTPUT_BASE, SUBFOLDER_PORTRAIT, COLORS_PROGRESS
 
 COLOR_COUNT = "tab:red"
 COLOR_DISTANCE = "tab:blue"
@@ -75,31 +74,23 @@ def format_table(table):
 			cell.set_facecolor("#eef3f6")
 
 
-class BarplotSpecificationObject:
+class BarplotSpecificationObject(PlotSpecificationObject):
 	def __init__(self,
 			key_x:AS.AxisSpecs,
 			keys_y:list,
 			binsize:int,
 			name_base:str="graph",
-			outputfolder:str|None=None,
+			outputfolder:str=OUTPUT_BASE,
 			dpi:int=PLOT_DPI):
+		super().__init__(name_base, outputfolder, dpi)
 		self.key_x = key_x
 		self.keys_y = keys_y
 		self.binsize = binsize
 
-		self.name_base = name_base
-		if outputfolder is None:
-			self.outputfolder = OUTPUT_BASE
-		else:
-			self.outputfolder = outputfolder
-		self.dpi = dpi
 
-
-class ActivityBarPlotter(ActivityPlotter):
+class ActivityBarPlotter(GraphPlotter):
 	def __init__(self, activities:list, bso:BarplotSpecificationObject):
-		self.activities = activities
-		self.bso = bso
-		super().__init__(activities)
+		super().__init__(activities, bso)
 
 	def _setup_bins(self):
 		if not self.activities:
@@ -163,24 +154,18 @@ class ActivityBarPlotter(ActivityPlotter):
 			handles.extend(h); labels.extend(l)
 		ax_count.legend(handles, labels, loc="upper left", ncol=3, frameon=False)
 
-	def plot_data(self, filename_prefix:str="") -> str:
-		# init plot:
-		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.bso.dpi)
-		self.construct_plot(self.axes)
-
-		result_filename = self._construct_plotname(self.bso, filename_prefix)
-		outputfolder = os.path.join(self.bso.outputfolder, SUBFOLDER_GRAPHS)
-		outputpath = self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=self.bso.dpi)
-		return outputpath
-
 
 class TrendPlotter(ActivityPlotter):
-	def __init__(self, activities:list, date_min:date, date_max:date):
+	def __init__(self, activities:list, date_min:date, date_max:date, spec:PlotSpecificationObject|None=None):
 		if date_max < date_min:
 			raise ValueError("The trend end date must be on or after the start date.")
 		self.date_min = date_min
 		self.date_max = date_max
-		super().__init__(activities)
+		if spec is None:
+			super().__init__(activities)
+		else:
+			# Export-capable trends pass their graph specification through to GraphPlotter.
+			super().__init__(activities, spec=spec)
 
 		# initialize data structure for monthly aggregates
 		dated_activities = [a for a in self.activities if a.activity_dto.datetime is not None]
@@ -204,14 +189,18 @@ class TrendPlotter(ActivityPlotter):
 		axes.set_xticks(positions)
 		axes.set_xticklabels([f"{MONTHCODES[month - 1]} {year}" for year, month in self.months], rotation=5)
 
-class ActivityTrendPlotter(TrendPlotter):
+class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 	"""Plot monthly activity totals and trailing seven-day totals."""
 	def __init__(self, activities:list, date_min:date, date_max:date):
-		super().__init__(activities, date_min, date_max)
+		spec = PlotSpecificationObject(name_base="trend", outputfolder=OUTPUT_BASE, dpi=PLOT_DPI)
+		super().__init__(activities, date_min, date_max, spec=spec)
+
+	def _construct_plotname(self, so, prefix:str) -> str:
+		return super()._construct_plotname(so, prefix or "activity")
 
 	def construct_plot(self,
 			axes,
-			key_y:AS.AxisSpecs,
+			key_y:AS.AxisSpecs=AS.AXIS_LENGTH_ACTIVITY,
 			plot_monthly:bool=True,
 			plot_trailing:bool=True,
 			plot_scatter:bool=True) -> None:
@@ -262,13 +251,6 @@ class ActivityTrendPlotter(TrendPlotter):
 		handles, labels = axes.get_legend_handles_labels()
 		axes.set_title("Activity trend: "+key_y.label, loc="left", fontweight="bold")
 		axes.legend(handles, labels, loc="upper left", fontsize=8)
-
-	def plot_data(self, filename_prefix:str="") -> str:
-		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
-		self.construct_plot(self.axes, AS.AXIS_LENGTH_ACTIVITY)
-		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
-		result_filename = ensure_unique_filename(outputfolder, (filename_prefix or "activity") + "_trend")
-		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
 
 
 class RecordTrendPlotter(TrendPlotter):
@@ -366,7 +348,7 @@ class RecordTrendPlotter(TrendPlotter):
 		axes.set_ylabel("Time")
 
 
-class ActivityDistributionPlotter(ActivityPlotter):
+class ActivityDistributionPlotter(GraphPlotter):
 	# bin size of distance-bins in km, 
 	# bin size of elevation-bins in m
 	bin_sizes = {
@@ -390,7 +372,7 @@ class ActivityDistributionPlotter(ActivityPlotter):
 		if type not in ["DISTANCE", "ELEVATION"]:
 			raise Exception("Error: type "+str(type)+" not implemented for ActivityDistributionPlotter")
 		self.type = type
-		super().__init__(activities)
+		super().__init__(activities, PlotSpecificationObject(name_base="distribution", outputfolder=OUTPUT_BASE, dpi=PLOT_DPI))
 
 	def construct_plot(self, axes) -> None:
 		if self.type == "DISTANCE":
@@ -412,16 +394,12 @@ class ActivityDistributionPlotter(ActivityPlotter):
 		axes.grid(axis="y", linestyle="--", alpha=0.3)
 
 	def plot_data(self, filename_prefix:str="") -> str:
-		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
-		self.construct_plot(self.axes)
-		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
-		result_filename = ensure_unique_filename(outputfolder, (filename_prefix+"_" or "") + "distribution")
-		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+		return self._export_graph(f"{filename_prefix}_{self.graph_spec.name_base}")
 
 
-class ActivityTimeHeatMapPlotter(ActivityPlotter):
+class ActivityTimeHeatMapPlotter(GraphPlotter):
 	def __init__(self, activities):
-		super().__init__(activities)
+		super().__init__(activities, PlotSpecificationObject(name_base="heatmap", outputfolder=OUTPUT_BASE, dpi=PLOT_DPI))
 
 	def construct_plot(self, axes) -> None:
 		months = get_yearmonth_tuple_list(self.activities)
@@ -445,11 +423,7 @@ class ActivityTimeHeatMapPlotter(ActivityPlotter):
 		axes.set_xticks(np.arange(24)); axes.set_xticklabels([f"{hour:02d}:00" for hour in range(24)])
 
 	def plot(self, filename_prefix:str="") -> str:
-		self.figure, self.axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=PLOT_DPI)
-		self.construct_plot(self.axes)
-		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_GRAPHS)
-		result_filename = ensure_unique_filename(outputfolder, (filename_prefix+"_" or "") + "heatmap")
-		return self._save_image_and_finish(result_filename, outputfolder, _pad_inches=0.2, _dpi=PLOT_DPI)
+		return self._export_graph(f"{filename_prefix}_{self.graph_spec.name_base}")
 
 
 class ActivityDataPortraitPlotter(ActivityPlotter):
