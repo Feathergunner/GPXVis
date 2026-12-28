@@ -5,17 +5,29 @@ import os
 from datetime import date, datetime, timedelta
 import numpy as np
 from matplotlib import pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 from datetime import datetime
 from collections import defaultdict
 
 from src.misc import ensure_dir_exists, ensure_unique_filename, format_time_hours
 from src.plotting.ActivityPlotter import ActivityPlotter, AggregatedPlotSpecificationObject, AggregatedActivityPlotter, GraphPlotter, PlotSpecificationObject, MONTHCODES
 from src.plotting import AxisSpecs as AS
-from src.plotting.org_plotting import PLOT_DPI, OUTPUT_BASE, SUBFOLDER_PORTRAIT, COLORS_PROGRESS
+from src.plotting.org_plotting import PLOT_DPI, OUTPUT_BASE, SUBFOLDER_PORTRAIT
 
-COLOR_COUNT = "tab:red"
-COLOR_DISTANCE = "tab:blue"
-COLOR_ELEVATION = "tab:green"
+COLOR_PAPER = "#BFCF9C"
+COLOR_INK = "#283622"
+COLOR_GRID = "#AAB889"
+COLOR_TABLE_HEADER = "#AFC388"
+COLOR_TABLE_STRIPE = "#C7D5A9"
+COLOR_COUNT = COLOR_INK
+COLOR_DISTANCE = "#294D66"
+COLOR_DISTANCE_FILL = "#6E95AC"
+COLOR_ELEVATION = "#395A2B"
+COLOR_ELEVATION_FILL = "#6F9058"
+RECORD_COLOR_STOPS = ("#304B44", "#8B6343", "#B33D31")
+HEATMAP_COLORS = LinearSegmentedColormap.from_list(
+	"active_hours", [(0, "#F5EDD2"), (0.48, "#E8965B"), (1, "#A3422C")]
+)
 
 # get color from AS.AxisSpecs.key:
 COLOR_BY_KEY = {
@@ -67,11 +79,36 @@ def format_table(table):
 	table.set_fontsize(10)
 	table.scale(1, 1.55)
 	for (row, _), cell in table.get_celld().items():
+		cell.set_text_props(color="black")
+		cell.set_edgecolor(COLOR_GRID)
 		if row == 0:
-			cell.set_text_props(weight="bold", color="white")
-			cell.set_facecolor("#34495e")
+			cell.set_text_props(weight="bold")
+			cell.set_facecolor(COLOR_TABLE_HEADER)
 		elif row % 2 == 0:
-			cell.set_facecolor("#eef3f6")
+			cell.set_facecolor(COLOR_TABLE_STRIPE)
+		else:
+			cell.set_facecolor(COLOR_PAPER)
+
+
+def style_portrait_axes(axes):
+	"""Apply the portrait palette to axes furniture, including inset axes."""
+	axes.set_facecolor(COLOR_PAPER)
+	axes.tick_params(which="both", colors=COLOR_INK)
+	for axis in (axes.xaxis, axes.yaxis):
+		axis.label.set_color(COLOR_INK)
+		axis.get_offset_text().set_color(COLOR_INK)
+		for gridline in axis.get_gridlines():
+			gridline.set_color(COLOR_GRID)
+	for spine in axes.spines.values():
+		spine.set_edgecolor(COLOR_INK)
+	legend = axes.get_legend()
+	if legend is not None:
+		legend.get_frame().set_facecolor(COLOR_PAPER)
+		legend.get_frame().set_edgecolor(COLOR_GRID)
+		for label in legend.get_texts():
+			label.set_color(COLOR_INK)
+	for inset_axes in axes.child_axes:
+		style_portrait_axes(inset_axes)
 
 
 class BarplotSpecificationObject(PlotSpecificationObject):
@@ -232,7 +269,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 		color = COLOR_BY_KEY[key_y.key]
 		if plot_monthly:
 			# plot monthly total bar plot:
-			axes.bar(self.month_dates, monthly_totals, width=[width for width in self.month_widths], align="edge", zorder=1, color=color, alpha=0.5, edgecolor="black", linewidth=0.5, label=f"Monthly total {key_y.label}")
+			bar_color = COLOR_DISTANCE_FILL if key_y.key == AS.AXIS_LENGTH_ACTIVITY.key else color
+			axes.bar(self.month_dates, monthly_totals, width=[width for width in self.month_widths], align="edge", zorder=1, color=bar_color, edgecolor=color, linewidth=0.5, label=f"Monthly total {key_y.label}")
 		if plot_trailing:
 			# plot 7-days trailing total:
 			axes.plot([self.date_min + timedelta(days=i) for i in range(days)], trend, zorder=2, color=color, linewidth=1.6, label=f"Trailing 7-day {key_y.label}")
@@ -249,7 +287,7 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 
 		# add legend:
 		handles, labels = axes.get_legend_handles_labels()
-		axes.set_title("Activity trend: "+key_y.label, loc="left", fontweight="bold")
+		axes.set_title("Activity trend: "+key_y.label, loc="left", fontweight="bold", color=COLOR_INK)
 		axes.legend(handles, labels, loc="upper left", fontsize=8)
 
 
@@ -276,15 +314,15 @@ class RecordTrendPlotter(TrendPlotter):
 				best_records_by_month[category][month] = record
 
 		axes.set_axis_off()
-		axes.set_title("Monthly records", loc="left", fontweight="bold")
+		axes.set_title("Monthly records", loc="left", fontweight="bold", color=COLOR_INK)
 		if not best_records_by_month:
-			axes.text(0.5, 0.5, "No saved records in this range", ha="center", va="center", transform=axes.transAxes)
+			axes.text(0.5, 0.5, "No saved records in this range", ha="center", va="center", transform=axes.transAxes, color=COLOR_INK)
 			return
 
-		categories_sorted_by_distance = sorted([c for c in category_distances.keys()], key=lambda val: category_distances[val])
-		colors_by_category = {c: COLORS_PROGRESS[id] for id, c in enumerate(categories_sorted_by_distance)}
-
+		categories_sorted_by_distance = sorted(category_distances, key=category_distances.__getitem__)
 		n_types = len(categories_sorted_by_distance)
+		record_cmap = LinearSegmentedColormap.from_list("record_distance", RECORD_COLOR_STOPS, N=max(2, n_types))
+		record_colors = record_cmap(np.linspace(0, 1, n_types))
 		category_ylims = []
 		for i in range(n_types):
 			_min = 0.9*min(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
@@ -338,8 +376,8 @@ class RecordTrendPlotter(TrendPlotter):
 			ax_i.set_yticks(y_ticks)
 			ax_i.set_yticklabels([format_time_hours(t, True) for t in y_ticks])
 			ax_i.set_ylim(y_min, y_max)
-			ax_i.plot(xs, ys, linewidth=1, color=colors_by_category[category], alpha=0.2)
-			ax_i.scatter(xs, ys, color=colors_by_category[category], label=category)
+			ax_i.plot(xs, ys, linewidth=1, color=record_colors[i], alpha=0.2)
+			ax_i.scatter(xs, ys, color=record_colors[i], label=category)
 			ax_i.legend(loc="upper left")
 			ax_i.grid(alpha=0.3, linestyle="--")
 
@@ -356,8 +394,8 @@ class ActivityDistributionPlotter(GraphPlotter):
 		"ELEVATION" : 100
 	}
 	plot_colors = {
-		"DISTANCE" : COLOR_DISTANCE,
-		"ELEVATION" : COLOR_ELEVATION
+		"DISTANCE" : COLOR_DISTANCE_FILL,
+		"ELEVATION" : COLOR_ELEVATION_FILL
 	}
 	plot_titles = {
 		"DISTANCE" : "Activity distribution by distance",
@@ -388,7 +426,7 @@ class ActivityDistributionPlotter(GraphPlotter):
 		axes.bar(positions, counts, width=0.9, color=ActivityDistributionPlotter.plot_colors[self.type])
 		axes.set_xticks(positions)
 		axes.set_xticklabels([f"{i*binsize}–{(i+1)*binsize}" for i in positions], rotation=35, ha="right")
-		axes.set_title(ActivityDistributionPlotter.plot_titles[self.type], loc="left", fontweight="bold")
+		axes.set_title(ActivityDistributionPlotter.plot_titles[self.type], loc="left", fontweight="bold", color=COLOR_INK)
 		axes.set_xlabel(ActivityDistributionPlotter.x_labels[self.type])
 		axes.set_ylabel("Activities")
 		axes.grid(axis="y", linestyle="--", alpha=0.3)
@@ -417,7 +455,7 @@ class ActivityTimeHeatMapPlotter(GraphPlotter):
 				cursor += timedelta(hours=1)
 
 		heat = np.array([[by_month_hour.get((year, month, hour), 0) for hour in range(24)] for year, month in months])
-		image = axes.imshow(heat, aspect="auto", interpolation="nearest", cmap="magma")
+		axes.imshow(heat, aspect="auto", interpolation="nearest", cmap=HEATMAP_COLORS)
 		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in months]
 		axes.set_yticks(np.arange(len(months))); axes.set_yticklabels(month_labels)
 		axes.set_xticks(np.arange(24)); axes.set_xticklabels([f"{hour:02d}:00" for hour in range(24)])
@@ -455,11 +493,11 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(15, 15 + heatmap_height), constrained_layout=True)
+		fig = plt.figure(figsize=(15, 15 + heatmap_height), constrained_layout=True, facecolor=COLOR_PAPER)
 		grid = fig.add_gridspec(6, 2, height_ratios=[3, 2, 2, 3, 4, heatmap_height])
 		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
 		fig.suptitle(
-			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}", fontsize=20, fontweight="bold")
+			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}", fontsize=20, fontweight="bold", color=COLOR_INK)
 
 		vertical_index = 0
 
@@ -484,14 +522,14 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_DISTANCE)
 		aap = AggregatedActivityPlotter(self.activities, apso, reference_activities)
 		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)
-		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold")
+		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold", color=COLOR_INK)
 
 		# cumulative distances during the year:
 		ax_aggregated_elevation = fig.add_subplot(grid[vertical_index,1])
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_ELEVATIONGAIN_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_ELEVATION)
 		aap = AggregatedActivityPlotter(self.activities, apso, reference_activities)
 		aap.construct_plot(ax_aggregated_elevation, self.date_min, self.date_max)
-		ax_aggregated_elevation.set_title("Cumulative Elevation", loc="left", fontweight="bold")
+		ax_aggregated_elevation.set_title("Cumulative Elevation", loc="left", fontweight="bold", color=COLOR_INK)
 		vertical_index += 1
 
 		# plot activity distribution by distance:
@@ -546,7 +584,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 				str_diff_maxelevation = f" ({max_elevation_sign}{abs(max_elevation_difference):.0f} m)"
 
 		ax_summary = fig.add_subplot(grid[vertical_index, 0]); ax_summary.axis("off")
-		ax_summary.set_title("Statistics (compared with last year)", loc="left", fontweight="bold")
+		ax_summary.set_title("Statistics (compared with last year)", loc="left", fontweight="bold", color=COLOR_INK)
 		summary_rows = [
 			("Activities", f"{len(self.activities):,}"+str_diff_count),
 			("Total distance", f"{total_distance:.1f} km"+str_diff_dist),
@@ -574,7 +612,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 				records_reference[record.recordtype_id] = record
 
 		ax_records = fig.add_subplot(grid[vertical_index, 1]); ax_records.axis("off")
-		ax_records.set_title("Record times (compared with last year)", loc="left", fontweight="bold")
+		ax_records.set_title("Record times (compared with last year)", loc="left", fontweight="bold", color=COLOR_INK)
 
 		record_rows = []
 		for record in sorted(best_records.values(), key=lambda r: r.rtype_distance):
@@ -606,9 +644,12 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
 		athmp.construct_plot(ax_heat)
-		ax_heat.set_title("Active Hours", loc="left", fontweight="bold")
+		ax_heat.set_title("Active Hours", loc="left", fontweight="bold", color=COLOR_INK)
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
 		fig.colorbar(ax_heat.get_images()[0], cax=colorbar_axis, label="Activities during the hour")
+
+		for axes in fig.get_axes():
+			style_portrait_axes(axes)
 
 		# create output file:
 		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_PORTRAIT)
@@ -617,7 +658,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
 		result_filename = ensure_unique_filename(outputfolder, base) + ".png"
 		outputpath = os.path.join(outputfolder, result_filename)
-		fig.savefig(outputpath, bbox_inches="tight", pad_inches=0.2, dpi=PLOT_DPI)
+		fig.savefig(outputpath, bbox_inches="tight", pad_inches=0.2, dpi=PLOT_DPI, facecolor=COLOR_PAPER)
 		plt.close(fig)
 		self.finish_progress()
 		return outputpath
