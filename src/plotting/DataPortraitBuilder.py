@@ -487,19 +487,42 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		self.date_max = date_max
 		super().__init__(activities)
 
+	def construct_header(self, axes, total_distance:float) -> None:
+		"""Draw the review title and totals above the portrait charts."""
+		start, end = self.date_min, self.date_max
+		if start.year != end.year:
+			period = f"{start:%b %Y} – {end:%b %Y}"
+		elif start == date(start.year, 1, 1) and end == date(end.year, 12, 31):
+			period = str(start.year)
+		elif start.month == end.month:
+			period = f"{start:%b %Y}"
+		else:
+			period = f"{start:%b}–{end:%b %Y}"
+
+		activity_type = self.activity_type_name.strip() or "Activity"
+		activity_type = activity_type[0].upper() + activity_type[1:]
+		title = f"{activity_type} Review of {period} by {self.athlete_name}"
+		totals = f"{len(self.activities):,} activities  •  {total_distance:,.1f} km total distance"
+
+		axes.set_axis_off()
+		axes.text(0, 0.72, title, transform=axes.transAxes, va="center",
+			fontsize=27, fontweight="bold", color=COLOR_INK)
+		axes.text(0, 0.28, totals, transform=axes.transAxes, va="center",
+			fontsize=14, fontweight="semibold", color=COLOR_INK)
+
 	def plot_data(self, filename_prefix:str="") -> str:
 		if not self.activities:
 			raise ValueError("No activities found for the selected filters and date range.")
 
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
-		fig = plt.figure(figsize=(15, 15 + heatmap_height), constrained_layout=True, facecolor=COLOR_PAPER)
-		grid = fig.add_gridspec(6, 2, height_ratios=[3, 2, 2, 3, 4, heatmap_height])
-		date_label = lambda value: value.strftime("%d %b %Y") if value else "unknown"
-		fig.suptitle(
-			f"{self.activity_type_name} Data Portrait of {self.athlete_name} from {date_label(self.date_min)} until {date_label(self.date_max)}", fontsize=20, fontweight="bold", color=COLOR_INK)
+		header_height = 1.1
+		fig = plt.figure(figsize=(15, 15 + heatmap_height + header_height), constrained_layout=True, facecolor=COLOR_PAPER)
+		grid = fig.add_gridspec(7, 2, height_ratios=[header_height, 3, 2, 2, 3, 4, heatmap_height])
+		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
+		self.construct_header(fig.add_subplot(grid[0, :]), total_distance)
 
-		vertical_index = 0
+		vertical_index = 1
 
 		# overview of monthly activities, distances, and elevation gain: 
 		#ax_overview = fig.add_subplot(grid[vertical_index, :])
@@ -544,7 +567,6 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		vertical_index += 1
 
 		# summary table:
-		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
 		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
 		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
 		longest = max([a.activity_dto for a in self.activities], key=lambda a: a.distance_km)
