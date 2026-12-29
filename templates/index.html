@@ -5,17 +5,17 @@
 {% block content %}
 	<h1>Home</h1>
 	<div class="cleanpanel">
-		<div class="Panel">
+		<div class="panel">
 			<h3>First Step</h3>
 			1) Go to "Manage Database" tab, and create at least one athlete.
 		</div>
 		<div class="panel">
 			<h3>Import Data</h3>
 			1) Go to "Activity" tab.<br>
-			2) Click "Upload GPX files" at the top.
-			2) Select an athlete to which new activities are added.<br>
-			3) Click "Browse" and select gpx files from your filesystem.<br>
-			4) Click "Upload GPX files".
+			2) Click "Upload GPX files" at the top.<br>
+			3) Select an athlete to which new activities are added.<br>
+			4) Click "Browse" and select gpx files from your filesystem.<br>
+			5) Click "Upload GPX files".
 			<br><br>
 			Note that the selected gpx files are copied into the folder 'gpxdata'. You can delete the original file.
 		</div>
@@ -28,8 +28,10 @@
             From now on, all uploaded activities with the chosen activity type will automatically be parsed for this record type.
             That is, e.g. activities of type "cycling" do not qualify for a marathon, and a running activity with only 8km distance obviously also does not qualify for the marathon.<br>
             The single fastest intervall of the specified length will be saved as record for each activity.<br>
-            4) You can click "Reinitialize Activities" (below under "Database Management") to parse all activities in the database immediatly and update the record data.
+            4) You can click "Recompute Recorddata" (below under "Database Management") to parse all activities in the database immediatly and update the record data.
+        </div>
 
+		<div class="panel">
 			<h3>Manage Activity Database</h3>
 			1) Go to "Manage Database" tab, scroll down to "Database Management".<br>
 			2) Choose athletes, activity-types and a date range.<br>
@@ -84,6 +86,16 @@
             3) Note that you can change the number of displayed records, and you can also choose by which columm the table is sorted.
             However, the records (or record types) do not change by definind a new sort key: if you sort by "elevation gain", the table will still contain the fastest segment of the specified length from all activities (and not the segments with most/least elevation gain).<br>
             4) Below the table, you can set up a graph plot of the selected records (see section "Plot Graphs" above)
+		</div>
+
+		<div class="panel">
+			<h3>Generate Data Portrait</h3>
+			1) Go to the "Data Portrait" tab.<br>
+			2) Choose an athlete and an activity type.<br>
+			3) Select a year or enter a start and end date.<br>
+			4) Enter a filename or leave it empty for an automatic filename, then click "Create data portrait".
+			<br><br>
+			The resulting portrait is stored as a .png-file in output/portraits
 		</div>
 
 		<div class="panel">
