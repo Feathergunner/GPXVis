@@ -3,6 +3,7 @@
 
 import os
 from datetime import date, datetime, timedelta
+from textwrap import fill
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
@@ -17,11 +18,11 @@ from src.plotting.ActivityPlotter import ActivityPlotter, AggregatedPlotSpecific
 from src.plotting import AxisSpecs as AS
 from src.plotting.org_plotting import PLOT_DPI, OUTPUT_BASE, SUBFOLDER_PORTRAIT
 
-COLOR_PAPER = "#D5E0BA"
+COLOR_PAPER_BRIGHT = "#DEE8C5"
+COLOR_PAPER_MEDIUM = "#BFCF9C"
+COLOR_PAPER_DARK = "#A4B879"
+COLOR_PAPER_SKY = "#DCEDF7"
 COLOR_FEATURE1 = "#4060C0"
-COLOR_FEATURE2 = "#DCEDF7" # "#AED5EC"# "#ddddff"
-COLOR_FEATURE3 = "#BFCF9C"
-COLOR_FEATURE4 = "#A4B879"
 COLOR_INK = "#283622"
 COLOR_GRID = "#8B996B"
 COLOR_TABLE_HEADER = "#AFC388"
@@ -33,7 +34,7 @@ COLOR_ELEVATION = "#395A2B"
 COLOR_ELEVATION_FILL = "#6F9058"
 RECORD_COLOR_STOPS = ("#304B44", "#8B6343", "#B33D31")
 HEATMAP_COLORS = LinearSegmentedColormap.from_list(
-	"active_hours", [(0, "#F5EDD2"), (0.48, "#E8965B"), (1, "#A3422C")]
+	"active_hours", [(0, COLOR_PAPER_DARK), (0.33, COLOR_PAPER_BRIGHT), (0.66, "#E8E05A"), (1, "#E8965B")]
 )
 
 # get color from AS.AxisSpecs.key:
@@ -94,12 +95,12 @@ def format_table(table):
 		elif row % 2 == 0:
 			cell.set_facecolor(COLOR_TABLE_STRIPE)
 		else:
-			cell.set_facecolor(COLOR_PAPER)
+			cell.set_facecolor(COLOR_PAPER_BRIGHT)
 
 
 def style_portrait_axes(axes):
 	"""Apply the portrait palette to axes furniture, including inset axes."""
-	axes.set_facecolor(COLOR_PAPER)
+	axes.set_facecolor(COLOR_PAPER_BRIGHT)
 	axes.tick_params(which="both", colors=COLOR_INK)
 	for axis in (axes.xaxis, axes.yaxis):
 		axis.label.set_color(COLOR_INK)
@@ -110,7 +111,7 @@ def style_portrait_axes(axes):
 		spine.set_edgecolor(COLOR_INK)
 	legend = axes.get_legend()
 	if legend is not None:
-		legend.get_frame().set_facecolor(COLOR_PAPER)
+		legend.get_frame().set_facecolor(COLOR_PAPER_BRIGHT)
 		legend.get_frame().set_edgecolor(COLOR_GRID)
 		for label in legend.get_texts():
 			label.set_color(COLOR_INK)
@@ -118,7 +119,7 @@ def style_portrait_axes(axes):
 		style_portrait_axes(inset_axes)
 
 
-def _add_page_width_patch(axes, patch, *, clip_top:float=1.0) -> None:
+def _add_page_width_patch(axes, patch, clip_top:float=1.0) -> None:
 	"""Use the page width and clip vertically in row-relative coordinates."""
 	transform = blended_transform_factory(axes.get_figure().transFigure, axes.transAxes)
 	patch.set_transform(transform)
@@ -128,7 +129,7 @@ def _add_page_width_patch(axes, patch, *, clip_top:float=1.0) -> None:
 	patch.set_clip_box(TransformedBbox(Bbox.from_extents(0, 0, 1, clip_top), transform))
 
 
-def add_header_sweep(axes, *, color_top=COLOR_FEATURE2, color_bottom=COLOR_FEATURE2, opacity:float=1, left_height:float=0.12, right_height:float=0.96, band_height:float=0.58) -> None:
+def add_header_sweep(axes, color_top=COLOR_PAPER_SKY, color_bottom=COLOR_PAPER_SKY, opacity:float=1, left_height:float=0.12, right_height:float=0.96, band_height:float=0.58) -> None:
 	"""Draw a full-width sweep and fill the space above it behind the header."""
 	half_height = band_height / 2
 	left_top, right_top = left_height + half_height, right_height + half_height
@@ -145,13 +146,11 @@ def add_header_sweep(axes, *, color_top=COLOR_FEATURE2, color_bottom=COLOR_FEATU
 	_add_page_width_patch(axes, band, clip_top=top)
 
 
-def add_record_hills(axes, *, back_color=COLOR_FEATURE3, front_color=COLOR_FEATURE4, height_scale:float=1.0, opacity:float=1.0) -> None:
+def add_record_hills(axes, back_color=COLOR_PAPER_MEDIUM, front_color=COLOR_PAPER_DARK, height_scale:float=1.0, opacity:float=1.0) -> None:
 	"""Draw tall hills behind the records and carry the foreground to the page bottom."""
 	profiles = (
-		(back_color, 0.12, [(0, 0.60), (0.12, 0.65), (0.25, 1.0), (0.40, 0.98),
-			(0.60, 0.95), (0.71, 0.47), (1, 0.56)]),
-		(front_color, 0, [(0, 0.33), (0.22, 0.43), (0.36, 0.30), (0.50, 0.42),
-			(0.67, 0.57), (0.81, 0.99), (1, 0.76)]),
+		(back_color, 0.12, [(0, 0.60), (0.12, 0.65), (0.25, 1.0), (0.40, 0.98),	(0.60, 0.95), (0.71, 0.47), (1, 0.56)]),
+		(front_color, 0, [(0, 0.33), (0.22, 0.43), (0.36, 0.30), (0.50, 0.42), 	(0.67, 0.57), (0.81, 0.99), (1, 0.76)]),
 	)
 	codes = [Path.MOVETO, *([Path.CURVE4] * 6), Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
 	for color, base, profile in profiles:
@@ -354,95 +353,54 @@ class RecordTrendPlotter(TrendPlotter):
 	def __init__(self, activities:list, records:list, date_min:date, date_max:date):
 		self.records = records
 		super().__init__(activities, date_min, date_max)
-
-	def construct_plot(self, axes) -> None:
-		"""Plot the fastest saved time per record category and calendar month."""
-		best_records_by_month = {}
+		self.monthly_times = defaultdict(dict)
 		category_distances = {}
-		for record in self.records:
+		for record in records:
 			if record.datetime is None or record.time is None or record.time <= 0:
 				continue
-			month = (record.datetime.year, record.datetime.month)
+			month = date(record.datetime.year, record.datetime.month, 1)
 			category = record.rtype_name
-			if category not in best_records_by_month:
-				best_records_by_month[category] = {}
-				category_distances[category] = record.rtype_distance
-			if month not in best_records_by_month[category]:
-				best_records_by_month[category][month] = None
-			if best_records_by_month[category][month] is None or record.time < best_records_by_month[category][month].time:
-				best_records_by_month[category][month] = record
+			category_distances.setdefault(category, record.rtype_distance)
+			times = self.monthly_times[category]
+			times[month] = min(times.get(month, record.time), record.time)
+		self.categories = sorted(category_distances, key=category_distances.__getitem__, reverse=True)
 
+	def construct_plot(self, axes) -> None:
+		"""Place category labels and monthly record plots in a two-column grid."""
 		axes.set_axis_off()
-		axes.set_title("Monthly records", loc="left", fontweight="bold", color=COLOR_INK)
-		if not best_records_by_month:
-			axes.text(0.5, 0.5, "No saved records in this range", ha="center", va="center", transform=axes.transAxes, color=COLOR_INK)
-			return
+		if not self.categories:
+			#axes.set_title("Monthly record evolution", loc="left", fontweight="bold", color=COLOR_INK)
+			#axes.text(0.5, 0.5, "No saved records in this range", ha="center", va="center", transform=axes.transAxes, color=COLOR_INK)
+			return 
 
-		categories_sorted_by_distance = sorted(category_distances, key=category_distances.__getitem__)
-		n_types = len(categories_sorted_by_distance)
-		record_cmap = LinearSegmentedColormap.from_list("record_distance", RECORD_COLOR_STOPS, N=max(2, n_types))
-		record_colors = record_cmap(np.linspace(0, 1, n_types))
-		category_ylims = []
-		for i in range(n_types):
-			_min = 0.9*min(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
-			_max = 1.1*max(best_records_by_month[categories_sorted_by_distance[i]][m].time for m in best_records_by_month[categories_sorted_by_distance[i]])
-			category_ylims.append([_min, _max])
+		figure = axes.get_figure()
+		n_types = len(self.categories)
+		grid = axes.get_subplotspec().subgridspec(n_types, 2, width_ratios=(1, 8), hspace=0.02)
+		cmap = LinearSegmentedColormap.from_list("record_distance", RECORD_COLOR_STOPS, N=max(2, n_types))
+		colors = cmap(np.linspace(0, 1, n_types))[::-1]
+		time_steps = ((30, 10), (60, 15), (120, 30), (300, 60), (600, 120), (900, 180), (1800, 300), (2700, 600), (3600, 1200))
+		for row, (category, color) in enumerate(zip(self.categories, colors)):
+			label = figure.add_subplot(grid[row, 0])
+			label.set_axis_off()
+			if row == 0:
+				label.set_title("Monthly record evolution", loc="left", fontweight="bold", color=COLOR_INK)
+			label.text(0, 0.5, fill(category, width=24), transform=label.transAxes, va="center", fontsize=10, fontweight="bold", color=COLOR_INK)
 
-		axis_relvsize = 1.0/n_types
+			plot = figure.add_subplot(grid[row, 1])
+			plot.patch.set_alpha(0)
+			months, times = zip(*sorted(self.monthly_times[category].items()))
+			plot.plot(months, times, linewidth=1, color=color, alpha=0.3)
+			plot.scatter(months, times, color=color)
+			self._set_month_ticks(plot, self.month_dates)
+			plot.set_xlim(self.month_dates[0] - timedelta(days=7), self.month_dates[-1] + timedelta(days=7))
+			plot.tick_params(axis="x", bottom=row == n_types - 1, labelbottom=row == n_types - 1)
 
-		# create subaxis for each recordtype:
-		subaxes = []
-		for i in range(n_types):
-			if i == 0:
-				ax_i = axes.inset_axes([0, i*axis_relvsize, 1, axis_relvsize])
-			else:
-				ax_i = axes.inset_axes([0, i*axis_relvsize, 1, axis_relvsize], sharex=subaxes[0])
-				# Hide duplicate borders and x-axis labels
-				ax_i.spines["bottom"].set_visible(False)
-				ax_i.tick_params(labelbottom=False, bottom=False)
-			subaxes.append(ax_i)
-		
-			category = categories_sorted_by_distance[i]
-			# construct plotdata:
-			xs = [date(m[0],m[1],1) for m in best_records_by_month[category]]
-			ys = [best_records_by_month[category][m].time for m in best_records_by_month[category]]
-			# configure axis dimension, ticks and ticklabels:
-			y_min = 0.9*min(ys)
-			y_max = 1.1*max(ys)
-			y_range = y_max-y_min
-			if y_range < 30:
-				stepsize = 10
-			elif y_range < 60:
-				stepsize = 15
-			elif y_range < 120:
-				stepsize = 30
-			elif y_range < 300:
-				stepsize = 60
-			elif y_range < 600:
-				stepsize = 120
-			elif y_range < 900:
-				stepsize = 180
-			elif y_range < 1800:
-				stepsize = 300
-			elif y_range < 2700:
-				stepsize = 600
-			elif y_range < 3600:
-				stepsize = 1200
-			else:
-				stepsize = 1800
-			self._set_month_ticks(ax_i, self.month_dates)
-			y_ticks = [i for i in range(int(y_min), int(y_max)) if i%stepsize == 0]
-			ax_i.set_yticks(y_ticks)
-			ax_i.set_yticklabels([format_time_hours(t, True) for t in y_ticks])
-			ax_i.set_ylim(y_min, y_max)
-			ax_i.plot(xs, ys, linewidth=1, color=record_colors[i], alpha=0.2)
-			ax_i.scatter(xs, ys, color=record_colors[i], label=category)
-			ax_i.legend(loc="upper left")
-			ax_i.grid(alpha=0.3, linestyle="--")
-
-		# set plot labels:
-		axes.set_xlabel("Month")
-		axes.set_ylabel("Time")
+			y_min, y_max = 0.9 * min(times), 1.1 * max(times)
+			step = next((step for limit, step in time_steps if y_max - y_min < limit), 1800)
+			ticks = [second for second in range(int(y_min), int(y_max)) if second % step == 0]
+			plot.set_yticks(ticks, [format_time_hours(second, True) for second in ticks])
+			plot.set_ylim(y_min, y_max)
+			plot.grid(alpha=0.8, linestyle="--")
 
 
 class ActivityDistributionPlotter(GraphPlotter):
@@ -581,11 +539,9 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		content_height = 15 + heatmap_height + header_height
 		page_width = content_width + 2 * page_margin
 		page_height = content_height + 2 * page_margin
-		fig = plt.figure(figsize=(page_width, page_height), constrained_layout=True, facecolor=COLOR_PAPER)
-		fig.get_layout_engine().set(rect=(
-			page_margin / page_width, page_margin / page_height,
-			content_width / page_width, content_height / page_height,
-		))
+
+		fig = plt.figure(figsize=(page_width, page_height), constrained_layout=True, facecolor=COLOR_PAPER_BRIGHT)
+		fig.get_layout_engine().set(rect=(page_margin / page_width, page_margin / page_height, content_width / page_width, content_height / page_height, ))
 		grid = fig.add_gridspec(7, 2, height_ratios=[header_height, 3, 2, 2, 3, 4, heatmap_height])
 		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
 		ax_header = fig.add_subplot(grid[0, :])
@@ -751,7 +707,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
 		result_filename = ensure_unique_filename(outputfolder, base) + ".png"
 		outputpath = os.path.join(outputfolder, result_filename)
-		fig.savefig(outputpath, bbox_inches=fig.bbox_inches, dpi=PLOT_DPI, facecolor=COLOR_PAPER)
+		fig.savefig(outputpath, bbox_inches=fig.bbox_inches, dpi=PLOT_DPI, facecolor=COLOR_PAPER_BRIGHT)
 		plt.close(fig)
 		self.finish_progress()
 		return outputpath
