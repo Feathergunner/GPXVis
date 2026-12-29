@@ -6,6 +6,9 @@ from datetime import date, datetime, timedelta
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.patches import PathPatch, Polygon, Rectangle
+from matplotlib.path import Path
+from matplotlib.transforms import Bbox, ScaledTranslation, TransformedBbox, blended_transform_factory
 from datetime import datetime
 from collections import defaultdict
 
@@ -14,9 +17,13 @@ from src.plotting.ActivityPlotter import ActivityPlotter, AggregatedPlotSpecific
 from src.plotting import AxisSpecs as AS
 from src.plotting.org_plotting import PLOT_DPI, OUTPUT_BASE, SUBFOLDER_PORTRAIT
 
-COLOR_PAPER = "#BFCF9C"
+COLOR_PAPER = "#D5E0BA"
+COLOR_FEATURE1 = "#4060C0"
+COLOR_FEATURE2 = "#DCEDF7" # "#AED5EC"# "#ddddff"
+COLOR_FEATURE3 = "#BFCF9C"
+COLOR_FEATURE4 = "#A4B879"
 COLOR_INK = "#283622"
-COLOR_GRID = "#AAB889"
+COLOR_GRID = "#8B996B"
 COLOR_TABLE_HEADER = "#AFC388"
 COLOR_TABLE_STRIPE = "#C7D5A9"
 COLOR_COUNT = COLOR_INK
@@ -109,6 +116,58 @@ def style_portrait_axes(axes):
 			label.set_color(COLOR_INK)
 	for inset_axes in axes.child_axes:
 		style_portrait_axes(inset_axes)
+
+
+def _add_page_width_patch(axes, patch, *, clip_top:float=1.0) -> None:
+	"""Use the page width and clip vertically in row-relative coordinates."""
+	transform = blended_transform_factory(axes.get_figure().transFigure, axes.transAxes)
+	patch.set_transform(transform)
+	patch.set_in_layout(False)
+	axes.add_patch(patch)
+	patch.set_clip_path(None)
+	patch.set_clip_box(TransformedBbox(Bbox.from_extents(0, 0, 1, clip_top), transform))
+
+
+def add_header_sweep(axes, *, color_top=COLOR_FEATURE2, color_bottom=COLOR_FEATURE2, opacity:float=1, left_height:float=0.12, right_height:float=0.96, band_height:float=0.58) -> None:
+	"""Draw a full-width sweep and fill the space above it behind the header."""
+	half_height = band_height / 2
+	left_top, right_top = left_height + half_height, right_height + half_height
+	# Let the sweep and its fill extend through the margin above the header row.
+	top = max(1, left_top, right_top) + 1
+	above = Polygon([
+		(0, left_top), (1, right_top), (1, top), (0, top),
+	], facecolor=color_top, edgecolor="none", zorder=0)
+	_add_page_width_patch(axes, above, clip_top=top)
+	band = Polygon([
+		(0, left_height - half_height), (1, right_height - half_height),
+		(1, right_top), (0, left_top),
+	], facecolor=color_bottom, edgecolor="none", alpha=opacity, zorder=0)
+	_add_page_width_patch(axes, band, clip_top=top)
+
+
+def add_record_hills(axes, *, back_color=COLOR_FEATURE3, front_color=COLOR_FEATURE4, height_scale:float=1.0, opacity:float=1.0) -> None:
+	"""Draw tall hills behind the records and carry the foreground to the page bottom."""
+	profiles = (
+		(back_color, 0.12, [(0, 0.60), (0.12, 0.65), (0.25, 1.0), (0.40, 0.98),
+			(0.60, 0.95), (0.71, 0.47), (1, 0.56)]),
+		(front_color, 0, [(0, 0.33), (0.22, 0.43), (0.36, 0.30), (0.50, 0.42),
+			(0.67, 0.57), (0.81, 0.99), (1, 0.76)]),
+	)
+	codes = [Path.MOVETO, *([Path.CURVE4] * 6), Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
+	for color, base, profile in profiles:
+		base *= height_scale
+		vertices = [(x, y * height_scale) for x, y in profile] + [(1, base), (0, base), (0, base)]
+		hill = PathPatch(Path(vertices, codes), facecolor=color, edgecolor="none", alpha=opacity)
+		_add_page_width_patch(axes, hill)
+	for inset_axes in axes.child_axes:
+		inset_axes.set_facecolor("none")
+
+	# Anchor the ground to the record row and extend one page height below it.
+	figure = axes.get_figure()
+	row_origin = ScaledTranslation(0, 0, axes.transAxes)
+	ground_transform = blended_transform_factory(figure.transFigure, figure.transFigure + row_origin)
+	figure.add_artist(Rectangle((0, -1), 1, 1, transform=ground_transform,
+		facecolor=front_color, edgecolor="none", alpha=opacity, zorder=-1, in_layout=False))
 
 
 class BarplotSpecificationObject(PlotSpecificationObject):
@@ -517,10 +576,21 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		months = get_yearmonth_tuple_list(self.activities)
 		heatmap_height = max(6.0, len(months) * 0.28)
 		header_height = 1.1
-		fig = plt.figure(figsize=(15, 15 + heatmap_height + header_height), constrained_layout=True, facecolor=COLOR_PAPER)
+		page_margin = 0.2
+		content_width = 15
+		content_height = 15 + heatmap_height + header_height
+		page_width = content_width + 2 * page_margin
+		page_height = content_height + 2 * page_margin
+		fig = plt.figure(figsize=(page_width, page_height), constrained_layout=True, facecolor=COLOR_PAPER)
+		fig.get_layout_engine().set(rect=(
+			page_margin / page_width, page_margin / page_height,
+			content_width / page_width, content_height / page_height,
+		))
 		grid = fig.add_gridspec(7, 2, height_ratios=[header_height, 3, 2, 2, 3, 4, heatmap_height])
 		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
-		self.construct_header(fig.add_subplot(grid[0, :]), total_distance)
+		ax_header = fig.add_subplot(grid[0, :])
+		add_header_sweep(ax_header)
+		self.construct_header(ax_header, total_distance)
 
 		vertical_index = 1
 
@@ -672,6 +742,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		for axes in fig.get_axes():
 			style_portrait_axes(axes)
+		add_record_hills(ax_record_trend)
 
 		# create output file:
 		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_PORTRAIT)
@@ -680,7 +751,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
 		result_filename = ensure_unique_filename(outputfolder, base) + ".png"
 		outputpath = os.path.join(outputfolder, result_filename)
-		fig.savefig(outputpath, bbox_inches="tight", pad_inches=0.2, dpi=PLOT_DPI, facecolor=COLOR_PAPER)
+		fig.savefig(outputpath, bbox_inches=fig.bbox_inches, dpi=PLOT_DPI, facecolor=COLOR_PAPER)
 		plt.close(fig)
 		self.finish_progress()
 		return outputpath
