@@ -58,11 +58,6 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
 - Python packages: Flask, Flask-SQLAlchemy, SQLAlchemy, gpxpy, Matplotlib, NumPy, and Pillow (`PIL`)
 - `ffmpeg` for generating animations
 
-## Known Bugs
-
-- [ ] Plot colorbars are not always correct.
-- [ ] The progress bar is not meaningful with the current `ActivityPlotter` class.
-
 ## Future Features / ToDos
 ### UI & Plots:
 - [ ] Improve maps:
@@ -77,7 +72,6 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
   - [x] Lineplot/barplot/scatterplot depending on data.
   - [x] Meaningful colors.
 - [ ] Generate distribution plots (e.g. barplot of activity-lengths quantities in 5km-bins)
-- [ ] Progress bar for uploading activities.
 - [ ] Improve Activity Page:
   - [ ] Link from other pages to activity view wherever activities are listed.
   - [x] Directly link plotting functionality from activity view.
@@ -86,6 +80,7 @@ To create a plot, choose a subset of activities by athlete, activity type (such 
   - [ ] Display segments on maps.
   - [x] Improve record list: restrict displayed records, enable sorting.
   - [x] Plot record graphs.
+- [x] Progress bar for uploading activities.
 - [x] Generate sharepic-style reviews of activities.
 - [x] Overview Page for Activities
 - [x] Labels for animations.
