@@ -444,6 +444,8 @@ class ActivityPlotter(SubTask):
 
 		self.activities = []
 		for i in range(len(self._activity_dtos)):
+			if self.cancelled:
+				return
 			nodelist = AP.construct_pathnodes_from_activitydto(self._activity_dtos[i])
 			if self._records_by_activity is None:
 				self.activities.append(Activity(self._activity_dtos[i], nodelist, []))
@@ -705,6 +707,8 @@ class ActivityPlotter(SubTask):
 		cbar.set_ticklabels(color_tick_labels)
 
 	def _save_image_and_finish(self, result_filename:str, outputfolder:str, _pad_inches:float, _dpi:int) -> str:
+		if self.cancelled:
+			return ""
 		if self.figure is None:
 			raise Exception("Error! No figure defined.")
 		# save plot:
@@ -733,6 +737,8 @@ class GraphPlotter(ActivityPlotter, ABC):
 		figure, axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.graph_spec.dpi)
 		try:
 			self.construct_plot(axes, finish=False)
+			if self.cancelled:
+				return ""
 			outputfolder = os.path.join(self.graph_spec.outputfolder, SUBFOLDER_GRAPHS)
 			outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
 			figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=self.graph_spec.dpi)
@@ -779,6 +785,8 @@ class ActivityDataPlotter(GraphPlotter):
 		mode = GraphMode.from_axes(self.graph_spec.key_x, self.graph_spec.key_y)
 		# parse activity data, construct splits:
 		for activity in self.activities:
+			if self.cancelled:
+				return
 			activity.init_splits(self.graph_spec.split_type, self.graph_spec.split_size, pso=self.graph_spec)
 			self.progress += 1
 
@@ -790,6 +798,8 @@ class ActivityDataPlotter(GraphPlotter):
 
 		# plot data:
 		for i, data in enumerate(plot_data):
+			if self.cancelled:
+				return
 			activity_label = ""
 			if self.add_legend:
 				activity_label = self.activities[i].get_label_for_color(self.graph_spec)
@@ -830,6 +840,8 @@ class AggregatedActivityPlotter(GraphPlotter):
 			plot_data = []
 			base_year = self.activities[0].activity_dto.datetime.year
 			for activity in activities:
+				if self.cancelled:
+					return plot_data, (0,0,0,0)
 				data = activity.construct_aggregated_plotpoint(sum_y, self.graph_spec, self.cm)
 				if self.graph_spec.key_x == AS.AXIS_DATE:
 					# brute force x key value:
@@ -863,6 +875,8 @@ class AggregatedActivityPlotter(GraphPlotter):
 	def construct_plot(self, axes, finish:bool=True, min_x=None, max_x=None) -> None:
 		self.cm = CM.ColorManager(self, self.graph_spec)
 		plot_data, plot_data_reference, x_bounds, y_bounds = self._construct_plotdata()
+		if self.cancelled:
+			return
 		self._setup_plot_axes_adaptive(self.graph_spec, axes, x_bounds, y_bounds, (min_x, max_x))
 		# adjust y-axis label:
 		axes.set_ylabel("Cumulative "+self.graph_spec.key_y.get_label_with_unit())
@@ -931,6 +945,8 @@ class ActivityMapPlotter(ActivityPlotter):
 
 		try:
 			mapdownloader.get_map()
+			if self.cancelled:
+				return viewport
 			mapimage = Image.open(mapdownloader.filepath)
 		
 			# set up figure:
@@ -964,18 +980,26 @@ class ActivityMapPlotter(ActivityPlotter):
 
 		# parse activity data, construct splits:
 		for activity in self.activities:
+			if self.cancelled:
+				return ""
 			activity.init_splits(self.mso.split_type, self.mso.split_size, pso=self.mso)
 			self.progress += 1
 		# download and construct map image:
 		viewport = self._construct_map()
+		if self.cancelled:
+			return ""
 		# init colormanager:
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
 		plot_data = self._construct_routepoints(viewport)
+		if self.cancelled:
+			return ""
 		self.progress += 1
 
 		# plot routes on map
 		for i, data in enumerate(plot_data):
+			if self.cancelled:
+				return ""
 			segments = []
 			segment_colors = []
 			for vertices, color in data.iter_line_segment():
@@ -1020,6 +1044,9 @@ class ActivityMapPlotter(ActivityPlotter):
 		self.weight = self.activity_count()+1
 		self._prepare_activities()
 
+		if self.cancelled:
+			return
+
 		# parse activity data, construct synchronized splits:
 		startindices = [0]*len(self.activities)
 		#if synchronize_start == "starttime":
@@ -1027,15 +1054,21 @@ class ActivityMapPlotter(ActivityPlotter):
 		#elif synchronize_start == "distance":
 		#	startindices = self._find_common_startindex_by_distance()	
 		for i in range(len(self.activities)):
+			if self.cancelled:
+				return
 			self.activities[i].init_splits(self.mso.split_type, self.mso.split_size, startindices[i])
 			self.progress += 1
 
 		# download and construct map image:
 		viewport = self._construct_map()
+		if self.cancelled:
+			return
 		# init colormanager:
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
 		route_data = self._construct_routepoints(viewport)
+		if self.cancelled:
+			return
 		# Each activity contributes one segment per frame until its iterator ends.
 		frame_count = max((len(data.xs) for data in route_data), default=0)
 		# add one step every tenth frame:

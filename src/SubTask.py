@@ -17,6 +17,7 @@ class SubTask():
 		self.error = False
 		self.outputfilepath = None
 		self.verbose = verbose
+		self.cancelled = False
 
 	def __str__(self) -> str:
 		retstr = "task: "+self.taskname+" ("
@@ -41,7 +42,9 @@ class SubTask():
 
 	def cancel(self) -> None:
 		"""Entry point for a future worker cancellation request."""
-		pass
+		self.cancelled = True
+		for child in self.children:
+			child.cancel()
 
 	def finish_progress(self) -> None:
 		if self.verbose:
@@ -53,6 +56,7 @@ class SubTask():
 
 	def add_task_child(self, child) -> None:
 		self.children.append(child)
+		child.cancelled = self.cancelled
 
 	def get_total_weight(self) -> int:
 		if self.verbose:
@@ -84,6 +88,8 @@ class SubTask():
 		total_progress = self.get_progress_percentage()
 		if self.error:
 			status = "stopped"
+		elif self.cancelled:
+			status = "cancelled"
 		elif total_progress <= 0:
 			status = "inactive"
 		elif total_progress < 1:

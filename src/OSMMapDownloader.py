@@ -257,6 +257,8 @@ class OSMMapDownloader(SubTask):
 			print (" ... this may take some time.")
 		for tx in self.tiles:
 			for ty in self.tiles[tx]:
+				if self.cancelled:
+					return False
 				self.tiles[tx][ty].download()
 				# track progress:
 				self.progress += 1
@@ -278,6 +280,9 @@ class OSMMapDownloader(SubTask):
 
 		for ix in range(self.n_tx):
 			for iy in range(self.n_ty):
+				if self.cancelled:
+					# return current image as-is.
+					return mapimage
 				if self.route is None or (ix+self.x_min in self.required_tile_ids and iy+self.y_min in self.required_tile_ids[ix+self.x_min]):
 					#tile_filepath = os.path.oin(DIR_MAPS, DIR_TILE_CACHE, self.tiles[ix][iy].filename)
 					tile_image = Image.open(self.tiles[ix][iy].filepath)
@@ -290,7 +295,7 @@ class OSMMapDownloader(SubTask):
 						draw.text((ix*MAP_DIM_TILE+10, iy*MAP_DIM_TILE+10),"("+str(ix+self.x_min)+","+str(iy+self.y_min)+")",(200,0,0))
 		return mapimage
 
-	def get_map(self, custom_filename:str|None=None, debug_tiles:bool=False):
+	def get_map(self, custom_filename:str|None=None, debug_tiles:bool=False) -> None:
 		'''
 		Downloads required tiles (if not already cached) and constructs the map.
 		If custom_filename is not specified,
@@ -317,10 +322,13 @@ class OSMMapDownloader(SubTask):
 		download_success = self._download_tiles()
 		if download_success:
 			mapimage = self._combine_tiles(debug_tiles=debug_tiles)
+			if self.cancelled:
+				return
 			mapimage.save(self.filepath)
 			print ("Generated map saved in: "+self.filepath)
-		else:
-			print ("Map generation interrupted")
+		
+		if self.cancelled:
+			return
 		self.finish_progress()
 
 def example():

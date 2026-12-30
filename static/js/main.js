@@ -404,6 +404,11 @@ function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", 
 				running = false;
 				button.textContent = "Close";
 			}
+			if (data.current_status === "cancelled") {
+				running = false;
+				dialog.close();
+				return;
+			}
 			if (data.current_status === "stopped") {
 				progressText.textContent = "Task stopped.";
 			} else if (data.current_status === "finished") {

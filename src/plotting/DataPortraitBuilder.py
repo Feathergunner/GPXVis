@@ -216,6 +216,8 @@ class ActivityBarPlotter(GraphPlotter):
 	def construct_plot(self, axes, finish:bool=True) -> None:
 		# init data:
 		self._setup_bins()
+		if self.cancelled:
+			return
 
 		ax_count = axes
 		ax_distance = ax_count.twinx()
@@ -314,6 +316,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 		ys = []
 		# parse activities:
 		for activity in self.activities:
+			if self.cancelled:
+				return
 			day = activity.activity_dto.datetime.date()
 			value = getattr(activity.activity_dto, key_y.key)
 			if value is None:
@@ -326,6 +330,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 		monthly_totals = [monthly_totals_dict.get(month, 0) for month in self.months]
 		# compute trailing 7-days-total:
 		trend = [daily[max(0, i - 6):i + 1].sum() for i in range(days)]
+		if self.cancelled:
+			return
 
 		color = COLOR_BY_KEY[key_y.key]
 		if plot_monthly:
@@ -338,6 +344,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 		if plot_scatter:
 			# plot single activities:
 			axes.scatter(xs, ys, s=8, color=COLOR_COUNT, zorder=3, label="Activities")
+		if self.cancelled:
+			return
 
 		# setup axes:
 		axes.set_xlim(self.month_dates[0] - timedelta(days=7), self.month_dates[-1] + timedelta(days=self.month_widths[-1] + 7))
@@ -361,6 +369,8 @@ class RecordTrendPlotter(TrendPlotter):
 		self.monthly_times = defaultdict(dict)
 		category_distances = {}
 		for record in records:
+			if self.cancelled:
+				return
 			if record.datetime is None or record.time is None or record.time <= 0:
 				continue
 			month = date(record.datetime.year, record.datetime.month, 1)
@@ -373,9 +383,7 @@ class RecordTrendPlotter(TrendPlotter):
 	def construct_plot(self, axes, finish:bool=True) -> None:
 		"""Place category labels and monthly record plots in a two-column grid."""
 		axes.set_axis_off()
-		if not self.categories:
-			#axes.set_title("Monthly record evolution", loc="left", fontweight="bold", color=COLOR_INK)
-			#axes.text(0.5, 0.5, "No saved records in this range", ha="center", va="center", transform=axes.transAxes, color=COLOR_INK)
+		if self.cancelled or not self.categories:
 			return 
 
 		figure = axes.get_figure()
@@ -385,6 +393,8 @@ class RecordTrendPlotter(TrendPlotter):
 		colors = cmap(np.linspace(0, 1, n_types))[::-1]
 		time_steps = ((30, 10), (60, 15), (120, 30), (300, 60), (600, 120), (900, 180), (1800, 300), (2700, 600), (3600, 1200))
 		for row, (category, color) in enumerate(zip(self.categories, colors)):
+			if self.cancelled:
+				return
 			label = figure.add_subplot(grid[row, 0])
 			label.set_axis_off()
 			if row == 0:
@@ -470,6 +480,8 @@ class ActivityTimeHeatMapPlotter(GraphPlotter):
 
 		by_month_hour = defaultdict(int)
 		for activity in self.activities:
+			if self.cancelled:
+				return
 			start = activity.activity_dto.datetime
 			if start is None or activity.activity_dto.duration is None or activity.activity_dto.duration <= 0:
 				continue
@@ -711,6 +723,9 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
 		self.add_task_child(athmp)
 		athmp.construct_plot(ax_heat)
+		if self.cancelled:
+			plt.close(fig)
+			return ""
 		ax_heat.set_title("Active Hours", loc="left", fontweight="bold", color=COLOR_INK)
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])
 		fig.colorbar(ax_heat.get_images()[0], cax=colorbar_axis, label="Activities during the hour")
@@ -720,6 +735,9 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		add_record_hills(ax_record_trend)
 
 		# create output file:
+		if self.cancelled:
+			plt.close(fig)
+			return ""
 		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_PORTRAIT)
 		ensure_dir_exists(outputfolder)
 		base = filename_prefix.strip() or "data_portrait"
