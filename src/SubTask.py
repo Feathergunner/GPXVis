@@ -39,6 +39,10 @@ class SubTask():
 			self.error = True
 			raise
 
+	def cancel(self) -> None:
+		"""Entry point for a future worker cancellation request."""
+		pass
+
 	def finish_progress(self) -> None:
 		if self.verbose:
 			print ("Finish task:", self.taskname)

@@ -361,14 +361,23 @@ function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", 
 	clearTimeout(progressTimer);
 	const monitor = ++progressMonitor;
 	const dialog = document.getElementById("progressDialog");
-	const closeButton = document.getElementById("closeProgressDialogButton");
+	const form = document.getElementById("progressDialogForm");
+	const button = document.getElementById("progressDialogButton");
 	const progressText = document.getElementById("progressText");
+	let running = startResponse.ok;
 	document.getElementById("progressBar").value = 0;
-	closeButton.disabled = startResponse.ok;
-	progressText.textContent = startResponse.ok ? "Task started." : "Could not start the task.";
-	// Escape must follow the same rule as the Close button.
+	button.textContent = running ? "Cancel" : "Close";
+	progressText.textContent = running ? "Task started." : "Could not start the task.";
+	form.onsubmit = (event) => {
+		if (running) {
+			// Keep polling until the worker reports a terminal state.
+			event.preventDefault();
+			fetch("/api/cancel?" + new URLSearchParams({progress_url: progressUrl}), {method: "POST"})
+				.catch(error => console.error("Could not send cancellation request", error));
+		}
+	};
 	dialog.oncancel = (event) => {
-		if (closeButton.disabled) {
+		if (running) {
 			event.preventDefault();
 		}
 	};
@@ -391,12 +400,14 @@ function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", 
 				return;
 			}
 			displayProgress(data);
+			if (data.current_status === "stopped" || data.current_status === "finished") {
+				running = false;
+				button.textContent = "Close";
+			}
 			if (data.current_status === "stopped") {
 				progressText.textContent = "Task stopped.";
-				closeButton.disabled = false;
 			} else if (data.current_status === "finished") {
 				progressText.textContent = "Complete - 100%";
-				closeButton.disabled = false;
 				if (openImage) {
 					openResultImage();
 				}

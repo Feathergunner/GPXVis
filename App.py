@@ -9,6 +9,7 @@ from src.database.DBinit import db
 
 from src.plotting.AxisSpecs import ALL_AXES_DICT
 
+from src.routes import database as database_routes, plotter as plotter_routes, upload as upload_routes
 from src.routes.database import bp_database
 from src.routes.settings import bp_settings
 from src.routes.upload import bp_upload
@@ -33,6 +34,19 @@ db.init_app(app)
 alembic = Alembic(app)
 with app.app_context():
 	alembic.upgrade()
+
+@app.post("/api/cancel")
+def cancel_current_job():
+	# Resolve the live job from the same source the dialog polls.
+	current_job = {
+		"/api/plotting/progress": plotter_routes.current_job,
+		"/api/upload/progress": upload_routes.current_job,
+		"/api/database/progress/reinitialize_records": database_routes.maintenance_jobs.get("reinitialize_records"),
+		"/api/database/progress/regenerate_previews": database_routes.maintenance_jobs.get("regenerate_previews"),
+	}.get(request.args.get("progress_url"))
+	if current_job is not None:
+		current_job.cancel()
+	return "", 204
 
 # render html:
 @app.route("/")
