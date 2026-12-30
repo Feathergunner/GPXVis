@@ -113,6 +113,7 @@ class RecordUpdater(SubTask):
 		super().__init__("RecordUpdater", 2)
 
 	def get_missing_records(self):
+		self.start_progress()
 		# get new recorddata:
 		recorddata = self._compute_records()
 		self.finish_progress()
@@ -143,6 +144,8 @@ class RecordUpdater(SubTask):
 		current_start_pos = -1
 		reached_end = False
 		while not reached_end:
+			if self.cancelled:
+				return []
 			reached_end = True
 			current_start_pos += 1
 			for t_i in range(n_types):
@@ -201,6 +204,8 @@ class ActivityUploader(SubTask):
 	def upload_activities(self) -> None:
 		with self.app.app_context():
 			for gpxfile in self.files:
+				if self.cancelled:
+					return
 				# parse gpx file:
 				gpxdata = gpxpy.parse(gpxfile)
 				metadata = ActivityMetadata(gpxdata)
@@ -221,7 +226,9 @@ class ActivityUploader(SubTask):
 				gpxfile.seek(0)
 				with open(target_filepath, "wb") as target_file:
 					target_file.write(gpxfile.read())
-	
+
+				if self.cancelled:
+					return
 				# Add data to database:
 				new_activity = DBH.add_activity_with_metadata(target_filepath, metadata, self.athlete_id)
 				self.progress += 1
@@ -229,7 +236,10 @@ class ActivityUploader(SubTask):
 				# create record data:
 				missing_recordtypes = check_for_missing_records(new_activity)
 				ru = RecordUpdater(new_activity, nodelist, missing_recordtypes)
+				self.add_task_child(ru)
 				recorddata = ru.get_missing_records()
+				if self.cancelled:
+					return
 				# add to database:
 				for record in recorddata:
 					db.session.add(record)
@@ -237,6 +247,8 @@ class ActivityUploader(SubTask):
 	
 				# create preview image:
 				previewimagepath = generate_preview_mapimage(new_activity, nodelist)
+				if self.cancelled:
+					return
 				# add filepath to database object:
 				db_activity = db.session.execute(db.select(Activity.Activity).where(Activity.Activity.id == new_activity.id)).scalar_one_or_none()
 				if db_activity is None:
@@ -260,10 +272,14 @@ class ActivityReinitializer(SubTask):
 
 	def recompute_records(self) -> None:
 		with self.app.app_context():
-			# Clear stale records and preview images before rebuilding them.
-			db.session.query(Records.RecordData).delete(synchronize_session=False)
-			db.session.commit()
 			for activity in self.activities:
+				if self.cancelled:
+					return
+				recorddate_to_delete = DBH.get_recorddata_by_(activity_ids=[activity.id])
+				recorddataids_to_delete = [record.id for record in recorddate_to_delete]
+				# Clear existing records:
+				db.session.query(Records.RecordData).where(Records.RecordData.id.in_(recorddataids_to_delete)).delete(synchronize_session=False)
+				db.session.commit()
 				try:
 					with open(activity.filepath, "r") as gpxfile:
 						gpxdata = gpxpy.parse(gpxfile)
@@ -287,7 +303,11 @@ class ActivityReinitializer(SubTask):
 					# compute recorddata:
 					missing_recordtypes = check_for_missing_records(activity)
 					ru = RecordUpdater(activity, nodelist, missing_recordtypes)
-					for record in ru.get_missing_records():
+					self.add_task_child(ru)
+					missing_records = ru.get_missing_records()
+					if self.cancelled:
+						return
+					for record in missing_records:
 						db.session.add(record)
 					db.session.commit()
 					self.progress += 1
@@ -300,17 +320,19 @@ class ActivityReinitializer(SubTask):
 
 	def regenerate_previews(self) -> None:
 		with self.app.app_context():
-			preview_dir = os.path.join(GPX_DIR, "previews")
-			os.makedirs(preview_dir, exist_ok=True)
-			for filename in os.listdir(preview_dir):
-				path = os.path.join(preview_dir, filename)
-				if os.path.isfile(path) or os.path.islink(path):
-					os.remove(path)
-				elif os.path.isdir(path):
-					shutil.rmtree(path)
+			#preview_dir = os.path.join(GPX_DIR, "previews")
+			#os.makedirs(preview_dir, exist_ok=True)
+			#for filename in os.listdir(preview_dir):
+			#	path = os.path.join(preview_dir, filename)
+			#	if os.path.isfile(path) or os.path.islink(path):
+			#		os.remove(path)
+			#	elif os.path.isdir(path):
+			#		shutil.rmtree(path)
 
 			for activity in self.activities:
 				try:
+					if self.cancelled:
+						return
 					with open(activity.filepath, "r") as gpxfile:
 						gpxdata = gpxpy.parse(gpxfile)
 					metadata = ActivityMetadata(gpxdata)
@@ -332,6 +354,8 @@ class ActivityReinitializer(SubTask):
 					activity = Activity.ActivityDTO(db_activity)
 					# generate preview image:
 					previewimagepath = generate_preview_mapimage(activity, nodelist)
+					if self.cancelled:
+						return
 					db_activity.imagepath_preview = previewimagepath
 					db.session.commit()
 					self.progress += 1
@@ -340,7 +364,6 @@ class ActivityReinitializer(SubTask):
 					self.error = True
 					self.error_message = str(error)
 					raise
-
 		self.finish_progress()
 
 	def reinitialize_activities(self) -> None:
