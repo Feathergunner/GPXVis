@@ -11,7 +11,8 @@ from src.database.DBinit import db
 from src import ActivityUploader as AU
 
 bp_database = Blueprint("database", __name__)
-current_job = None
+# Each maintenance action reports its own worker.
+maintenance_jobs = {}
 
 
 @bp_database.route("/database")
@@ -62,29 +63,31 @@ def delete_activities():
 
 @bp_database.route("/api/database/reinitialize_records", methods=["POST"])
 def reinitialize_records():
-	global current_job
-
 	app = current_app._get_current_object()
 	ar = AU.ActivityReinitializer(app)
-	# set global before starting background work
-	current_job = ar
+	maintenance_jobs["reinitialize_records"] = ar
 	ar.start_progress()
-	thread = threading.Thread(target=ar.recompute_records, daemon=True)
+	thread = threading.Thread(target=ar.run_with_progress, args=(ar.recompute_records,), daemon=True)
 	thread.start()
 	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
 
 @bp_database.route("/api/database/regenerate_previews", methods=["POST"])
 def regenerate_previews():
-	global current_job
-
 	app = current_app._get_current_object()
 	ar = AU.ActivityReinitializer(app)
-	# set global before starting background work
-	current_job = ar
+	maintenance_jobs["regenerate_previews"] = ar
 	ar.start_progress()
-	thread = threading.Thread(target=ar.regenerate_previews, daemon=True)
+	thread = threading.Thread(target=ar.run_with_progress, args=(ar.regenerate_previews,), daemon=True)
 	thread.start()
 	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
+
+@bp_database.route("/api/database/progress/<action>")
+def get_maintenance_progress(action):
+	job = maintenance_jobs.get(action)
+	if job is None:
+		return jsonify({"current_task": "ReinitializeActivities", "current_status": "stopped", "total_progress": 0})
+	return jsonify(job.get_progress_dict())
+
 
 @bp_database.route("/api/database/rename_activities", methods=["POST"])
 def rename_activities():

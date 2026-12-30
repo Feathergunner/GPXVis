@@ -402,12 +402,55 @@ class Activity():
 class ActivityPlotter(SubTask):
 	def __init__(self, activities:list):
 		self.activities = activities
+		self._activity_dtos:list|None = None
+		self._records_by_activity:list|None = None
 
 		self.add_legend = False
 		self.cm = None
 		self.figure = None
 		self.axes = None
 		super().__init__("ActivityPlotter", 3+len(self.activities)//10)
+
+	@classmethod
+	def from_activity_dtos(cls, activity_dtos:list, spec, records_by_activity:list|None=None):
+		"""Defer GPX reads until the plotter is attached to the job."""
+		plotter = cls([], spec)
+		plotter._activity_dtos = activity_dtos
+		plotter._records_by_activity = records_by_activity
+		return plotter
+
+	def activity_count(self) -> int:
+		if self._activity_dtos is not None:
+			return len(self._activity_dtos)
+		return len(self.activities)
+
+	def _init_task(self, weight_per_activity:int, weight_offset:int=1) -> None:
+		self.start_progress()
+		self.weight = weight_per_activity*self.activity_count() + weight_offset
+		self._prepare_activities()
+		return 
+
+	def _prepare_activities(self) -> None:
+		# add one weight per activity for Activity construction:
+		self.weight += self.activity_count()//10
+		if self._activity_dtos is None:
+			# if no activity_dto are specified, skip:
+			self.progress += self.activity_count()//10
+			return
+		elif len(self.activities) > 0:
+			# if self.activities already known, skip:
+			self.progress += self.activity_count()//10
+			return
+
+		self.activities = []
+		for i in range(len(self._activity_dtos)):
+			nodelist = AP.construct_pathnodes_from_activitydto(self._activity_dtos[i])
+			if self._records_by_activity is None:
+				self.activities.append(Activity(self._activity_dtos[i], nodelist, []))
+			else:
+				self.activities.append(Activity(self._activity_dtos[i], nodelist, self._records_by_activity[i]))
+			if (i+1) % 10 == 0:
+				self.progress += 1
 
 	def _set_legend_flag(self, pso:DataPlotSpecificationObject):
 		if not pso.key_color == AS.AXIS_NOAXIS and pso.key_color.color_cat:
@@ -682,14 +725,14 @@ class GraphPlotter(ActivityPlotter, ABC):
 		return self._export_graph(result_filename)
 
 	@abstractmethod
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
 		"""Render the graph into caller-supplied axes."""
 
 	def _export_graph(self, result_filename:str) -> str:
 		"""Render and save a standalone graph using an export-owned figure."""
 		figure, axes = plt.subplots(figsize=(PLOT_WIDTH, PLOT_HEIGHT), dpi=self.graph_spec.dpi)
 		try:
-			self.construct_plot(axes)
+			self.construct_plot(axes, finish=False)
 			outputfolder = os.path.join(self.graph_spec.outputfolder, SUBFOLDER_GRAPHS)
 			outputpath = os.path.join(outputfolder, ensure_unique_filename(outputfolder, result_filename)+".png")
 			figure.savefig(outputpath, bbox_inches='tight', pad_inches=0.2, dpi=self.graph_spec.dpi)
@@ -729,19 +772,21 @@ class ActivityDataPlotter(GraphPlotter):
 		if self.graph_spec.key_y == AS.AXIS_DATE:
 			min_y = min_y.date()
 			max_y = max_y.date()
-
 		return plot_data, (min_x, max_x), (min_y, max_y)
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
+		self._init_task(2,2)
 		mode = GraphMode.from_axes(self.graph_spec.key_x, self.graph_spec.key_y)
 		# parse activity data, construct splits:
 		for activity in self.activities:
 			activity.init_splits(self.graph_spec.split_type, self.graph_spec.split_size, pso=self.graph_spec)
+			self.progress += 1
 
 		self.cm = CM.ColorManager(self, self.graph_spec)
 		self._setup_colorbar(self.graph_spec, axes)
 		plot_data, x_bounds, y_bounds = self._construct_plotdata(mode)
 		self._setup_plot_axes(self.graph_spec, axes, x_bounds, y_bounds)
+		self.progress += 1
 
 		# plot data:
 		for i, data in enumerate(plot_data):
@@ -749,13 +794,11 @@ class ActivityDataPlotter(GraphPlotter):
 			if self.add_legend:
 				activity_label = self.activities[i].get_label_for_color(self.graph_spec)
 			if mode is GraphMode.NODE_LINES:
-				traces = [data]
 				if self.graph_spec.records_only:
 					# Each record is its own trace, including overlapping records.
-					traces = [
-						ActivityPlotData(xs=[x], ys=[y], colors=[color])
-						for x, y, color in zip(data.xs, data.ys, data.colors, strict=True)
-					]
+					traces = [ActivityPlotData(xs=[x], ys=[y], colors=[color]) for x, y, color in zip(data.xs, data.ys, data.colors, strict=True)]
+				else:
+					traces = [data]
 				segments = []
 				segment_colors = []
 				for trace in traces:
@@ -765,11 +808,12 @@ class ActivityDataPlotter(GraphPlotter):
 				axes.add_collection(LineCollection(segments, colors=segment_colors, label=activity_label))
 			else:
 				axes.scatter(data.xs, data.ys, color=data.colors, label=activity_label)
-			if (i>0 and i%10 == 0):
-				self.progress += 1
+			self.progress += 1
 
 		if self.add_legend:
 			self._add_legend(self.graph_spec, axes)
+		if finish:
+			self.finish_progress()
 
 class AggregatedActivityPlotter(GraphPlotter):
 	def __init__(self, activities:list, apso:AggregatedPlotSpecificationObject, activities_reference:list|None=None):
@@ -816,7 +860,7 @@ class AggregatedActivityPlotter(GraphPlotter):
 
 		return plot_data, plot_data_reference, (min_x, max_x), (min_y, max_y)
 
-	def construct_plot(self, axes, min_x=None, max_x=None) -> None:
+	def construct_plot(self, axes, finish:bool=True, min_x=None, max_x=None) -> None:
 		self.cm = CM.ColorManager(self, self.graph_spec)
 		plot_data, plot_data_reference, x_bounds, y_bounds = self._construct_plotdata()
 		self._setup_plot_axes_adaptive(self.graph_spec, axes, x_bounds, y_bounds, (min_x, max_x))
@@ -837,10 +881,11 @@ class AggregatedActivityPlotter(GraphPlotter):
 			date_strs = [date.get_text() for date in axes.get_xticklabels()]
 			axes.set_xticklabels([date_str.split("-")[2]+"."+MONTHCODES[int(date_str.split("-")[1])-1] for date_str in date_strs[:-1]]+[""])
 		axes.grid(alpha=0.3, linestyle="--")
+		if finish:
+			self.finish_progress()
 
 class ActivityMapPlotter(ActivityPlotter):
 	def __init__(self, activities:list, mso:MapSpecificationObject):
-		self.activities = activities
 		self.mso = mso
 		super().__init__(activities)
 		self._set_legend_flag(mso)
@@ -874,7 +919,7 @@ class ActivityMapPlotter(ActivityPlotter):
 		'''
 		Construct a map that covers the required GPS frame, download map tiles if neccessary.
 		'''
-		# prepare stats:
+		# determine gps range:
 		viewport = self._construct_gps_stats()
 
 		if not (isinstance(viewport.latitude_min, float) and isinstance(viewport.latitude_max, float) and isinstance(viewport.longitude_min, float) and isinstance(viewport.longitude_max, float)):
@@ -898,7 +943,6 @@ class ActivityMapPlotter(ActivityPlotter):
 			self.axes.set_zorder(1)
 			self.axes.set_position((0, 0, 1, 1))
 			self.axes.set_axis_off()
-
 			viewport.image_size = mapimage.size
 		
 			# plot map:
@@ -916,15 +960,19 @@ class ActivityMapPlotter(ActivityPlotter):
 		return [activity.construct_routepoints(self.mso, self.cm, viewport) for activity in self.activities]
 
 	def plot_routes(self, filename_prefix:str="") -> str:
+		self._init_task(2,3)
+
 		# parse activity data, construct splits:
 		for activity in self.activities:
 			activity.init_splits(self.mso.split_type, self.mso.split_size, pso=self.mso)
+			self.progress += 1
 		# download and construct map image:
 		viewport = self._construct_map()
 		# init colormanager:
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
 		plot_data = self._construct_routepoints(viewport)
+		self.progress += 1
 
 		# plot routes on map
 		for i, data in enumerate(plot_data):
@@ -937,8 +985,7 @@ class ActivityMapPlotter(ActivityPlotter):
 			if self.add_legend:
 				segment_label = self.activities[i].get_label_for_color(self.mso)
 			self.axes.add_collection(LineCollection(segments, colors=segment_colors, label=segment_label))
-			if (i>0 and i%10 == 0):
-				self.progress += 1
+			self.progress += 1
 
 		if self.add_legend:
 			self._add_legend(self.mso)
@@ -969,6 +1016,10 @@ class ActivityMapPlotter(ActivityPlotter):
 			zoom_in:bool=True,
 			img_dim:int=512) -> None:
 
+		self.start_progress()
+		self.weight = self.activity_count()+1
+		self._prepare_activities()
+
 		# parse activity data, construct synchronized splits:
 		startindices = [0]*len(self.activities)
 		#if synchronize_start == "starttime":
@@ -977,13 +1028,19 @@ class ActivityMapPlotter(ActivityPlotter):
 		#	startindices = self._find_common_startindex_by_distance()	
 		for i in range(len(self.activities)):
 			self.activities[i].init_splits(self.mso.split_type, self.mso.split_size, startindices[i])
+			self.progress += 1
 
 		# download and construct map image:
 		viewport = self._construct_map()
 		# init colormanager:
 		self.cm = CM.ColorManager(self, self.mso)
 		# construct plot coordinates:
-		activity_segments = [data.iter_line_segment() for data in self._construct_routepoints(viewport)]
+		route_data = self._construct_routepoints(viewport)
+		# Each activity contributes one segment per frame until its iterator ends.
+		frame_count = max((len(data.xs) for data in route_data), default=0)
+		# add one step every tenth frame:
+		self.weight += frame_count//10
+		activity_segments = [data.iter_line_segment() for data in route_data]
 
 		# init filename, required as target for ffmpeg output stream: 
 		outputfolder = os.path.join(self.mso.outputfolder, SUBFOLDER_ANIMATIONS)
@@ -1024,7 +1081,7 @@ class ActivityMapPlotter(ActivityPlotter):
 			markerpoints.append(point)
 
 		with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
-			for frame_segments in zip_longest(*activity_segments):
+			for frame_index, frame_segments in enumerate(zip_longest(*activity_segments), start=1):
 				segments = []
 				segment_colors = []
 				for i, segment in enumerate(frame_segments):
@@ -1050,10 +1107,13 @@ class ActivityMapPlotter(ActivityPlotter):
 				draw = ImageDraw.Draw(frame)
 				# Send the frame directly to FFmpeg
 				proc.stdin.write(frame.tobytes())
+				# Credit the final frame only after FFmpeg exits successfully.
+				if frame_index % 10 == 0:
+					self.progress += 1
 
 			proc.stdin.close()
 			return_code = proc.wait()
+			self.finish_progress()
 			
 		if return_code != 0:
 			raise RuntimeError(f"FFmpeg exited with code {return_code}")
-		self.finish_progress()

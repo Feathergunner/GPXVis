@@ -27,8 +27,17 @@ class SubTask():
 
 	def start_progress(self) -> None:
 		self.outputfilepath = None
+		self.error = False
 		self.progress = 0
 		self.children.clear()
+
+	def run_with_progress(self, work) -> None:
+		"""Allow polling to observe worker failures, and preserve the traceback."""
+		try:
+			work()
+		except Exception:
+			self.error = True
+			raise
 
 	def finish_progress(self) -> None:
 		if self.verbose:
@@ -46,7 +55,7 @@ class SubTask():
 			print ("weight:",[self.weight]+[c.get_total_weight() for c in self.children])
 		return self.weight+sum(c.get_total_weight() for c in self.children)
 
-	def get_progress_sum(self) -> int:
+	def get_progress_sum(self) -> float:
 		if self.verbose:
 			print ("progress:",[self.progress]+[c.get_progress_sum() for c in self.children])
 		return self.progress+sum(c.get_progress_sum() for c in self.children)
@@ -54,9 +63,10 @@ class SubTask():
 	def get_progress_percentage(self) -> float:
 		prg_sum = self.get_progress_sum()
 		prg_weight = self.get_total_weight()
-		return prg_sum/prg_weight
+		# A manager can delegate its entire weight to a child that is still being set up.
+		return prg_sum / prg_weight if prg_weight else 0.0
 
-	def get_current_taskname(self) -> str:
+	def get_current_taskname(self) -> str|None:
 		taskname = None
 		for c in self.children:
 			child_taskname = c.get_current_taskname()

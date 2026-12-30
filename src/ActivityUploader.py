@@ -195,7 +195,8 @@ class ActivityUploader(SubTask):
 		self.files = files
 		self.athlete_id = athlete_id
 		self.app = app
-		super().__init__("ActivityUploadManager", 2+len(files)*2)
+		# Each file owns two milestones, including its record and preview work.
+		super().__init__("ActivityUpload", max(1, len(files) * 2))
 
 	def upload_activities(self) -> None:
 		with self.app.app_context():
@@ -228,7 +229,6 @@ class ActivityUploader(SubTask):
 				# create record data:
 				missing_recordtypes = check_for_missing_records(new_activity)
 				ru = RecordUpdater(new_activity, nodelist, missing_recordtypes)
-				self.add_task_child(ru)
 				recorddata = ru.get_missing_records()
 				# add to database:
 				for record in recorddata:
@@ -255,7 +255,8 @@ class ActivityReinitializer(SubTask):
 		self.error_message = None
 		with app.app_context():
 			self.activities = DBH.get_activities_by_()
-		super().__init__("ReinitializeActivities", max(1, len(self.activities) * 2))
+		# Each maintenance action counts completed or skipped activities.
+		super().__init__("ReinitializeActivities", max(1, len(self.activities)))
 
 	def recompute_records(self) -> None:
 		with self.app.app_context():
@@ -269,7 +270,7 @@ class ActivityReinitializer(SubTask):
 					metadata = ActivityMetadata(gpxdata)
 					if not metadata.is_valid:
 						print(f"Skipping reinitialization for activity {activity.id}: invalid GPS data")
-						self.progress += 2
+						self.progress += 1
 						continue
 
 					# construct nodelist:
@@ -286,7 +287,6 @@ class ActivityReinitializer(SubTask):
 					# compute recorddata:
 					missing_recordtypes = check_for_missing_records(activity)
 					ru = RecordUpdater(activity, nodelist, missing_recordtypes)
-					self.add_task_child(ru)
 					for record in ru.get_missing_records():
 						db.session.add(record)
 					db.session.commit()
@@ -316,7 +316,7 @@ class ActivityReinitializer(SubTask):
 					metadata = ActivityMetadata(gpxdata)
 					if not metadata.is_valid:
 						print(f"Skipping reinitialization for activity {activity.id}: invalid GPS data")
-						self.progress += 2
+						self.progress += 1
 						continue
 
 					# construct nodelist:
@@ -344,6 +344,8 @@ class ActivityReinitializer(SubTask):
 		self.finish_progress()
 
 	def reinitialize_activities(self) -> None:
+		# The combined rebuild has two milestones per activity.
+		self.weight = max(1, len(self.activities) * 2)
 		with self.app.app_context():
 			# Clear stale records and preview images before rebuilding them.
 			db.session.query(Records.RecordData).delete(synchronize_session=False)
@@ -382,7 +384,6 @@ class ActivityReinitializer(SubTask):
 					# compute recorddata:
 					missing_recordtypes = check_for_missing_records(activity)
 					ru = RecordUpdater(activity, nodelist, missing_recordtypes)
-					self.add_task_child(ru)
 					for record in ru.get_missing_records():
 						db.session.add(record)
 					db.session.commit()

@@ -155,11 +155,12 @@ class OSMMapDownloader(SubTask):
 		self.route:list|None = route
 		self._compute_maptile_coords()
 		self._compute_map_dimensions()
-		super().__init__("MapDownloader", 2+(self.n_tx*self.n_ty)//20)
 		self._init_maptiles()
+		# Publish a stable weight before the parent starts reporting tile progress.
+		self.tile_count = sum(len(column) for column in self.tiles.values())
+		super().__init__("MapDownloader", 2 + self.tile_count)
 		self.name = self._construct_map_name()
 		self.filename:str = self.name+".png"
-		self.progress += 1
 
 	def __str__(self) -> str:
 		return self.name
@@ -245,14 +246,7 @@ class OSMMapDownloader(SubTask):
 
 		Returns True when all tiles are downloaded/cached.
 		'''
-		if self.route is None:
-			# number of tiles depends on map dimensions :
-			total_number_of_tiles = self.n_tx*self.n_ty
-		else:
-			# number of tiles has to be counted:
-			total_number_of_tiles = sum([len(self.tiles[x]) for x in self.tiles])
-		# update subtask-weight to correspond to correct number of required downloads:
-		self.weight = 2+total_number_of_tiles
+		total_number_of_tiles = self.tile_count
 		print ("Fetching",total_number_of_tiles,"map tiles...")
 		if ask_before_huge_download and total_number_of_tiles > 1000:
 			print ("Number of tiles is very large! Proceed (Y/n)?")
@@ -306,6 +300,7 @@ class OSMMapDownloader(SubTask):
 
 		debug_tiles: if True, map tile borders and map coordinates are plotted on the map
 		'''
+		self.start_progress()
 		if custom_filename is None:
 			# construct unique filename and check if map already exists:
 			self.filepath = os.path.join(DIR_MAPS, self.filename)

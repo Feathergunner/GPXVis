@@ -41,10 +41,17 @@ def upload_gpx():
 	au = AU.ActivityUploader(files, athlete_id, app)
 	current_job = au
 	current_job.start_progress()
-	thread = threading.Thread(target=au.upload_activities)
+	thread = threading.Thread(target=au.run_with_progress, args=(au.upload_activities,))
 	thread.start()
 	return jsonify({
 		"current_task": "UploadActivities",
 		"current_status": "started",
 		"total_progress": 0
 	})
+
+
+@bp_upload.route("/api/upload/progress")
+def get_upload_progress():
+	if current_job is None:
+		return jsonify({"current_task": "UploadActivities", "current_status": "stopped", "total_progress": 0})
+	return jsonify(current_job.get_progress_dict())

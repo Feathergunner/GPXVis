@@ -213,7 +213,7 @@ class ActivityBarPlotter(GraphPlotter):
 				self.bins_distance.append(0)
 				self.bins_elevation.append(0)
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
 		# init data:
 		self._setup_bins()
 
@@ -248,6 +248,8 @@ class ActivityBarPlotter(GraphPlotter):
 			h, l = axis.get_legend_handles_labels()
 			handles.extend(h); labels.extend(l)
 		ax_count.legend(handles, labels, loc="upper left", ncol=3, frameon=False)
+		if finish:
+			self.finish_progress()
 
 
 class TrendPlotter(ActivityPlotter):
@@ -298,7 +300,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 			key_y:AS.AxisSpecs=AS.AXIS_LENGTH_ACTIVITY,
 			plot_monthly:bool=True,
 			plot_trailing:bool=True,
-			plot_scatter:bool=True) -> None:
+			plot_scatter:bool=True,
+			finish:bool=True) -> None:
 		# plot data:
 		# total number of days:
 		days = (self.date_max - self.date_min).days + 1
@@ -347,6 +350,8 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 		handles, labels = axes.get_legend_handles_labels()
 		axes.set_title("Activity trend: "+key_y.label, loc="left", fontweight="bold", color=COLOR_INK)
 		axes.legend(handles, labels, loc="upper left", fontsize=8)
+		if finish:
+			self.finish_progress()
 
 
 class RecordTrendPlotter(TrendPlotter):
@@ -365,7 +370,7 @@ class RecordTrendPlotter(TrendPlotter):
 			times[month] = min(times.get(month, record.time), record.time)
 		self.categories = sorted(category_distances, key=category_distances.__getitem__, reverse=True)
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
 		"""Place category labels and monthly record plots in a two-column grid."""
 		axes.set_axis_off()
 		if not self.categories:
@@ -401,6 +406,8 @@ class RecordTrendPlotter(TrendPlotter):
 			plot.set_yticks(ticks, [format_time_hours(second, True) for second in ticks])
 			plot.set_ylim(y_min, y_max)
 			plot.grid(alpha=0.8, linestyle="--")
+		if finish:
+			self.finish_progress()
 
 
 class ActivityDistributionPlotter(GraphPlotter):
@@ -429,7 +436,7 @@ class ActivityDistributionPlotter(GraphPlotter):
 		self.type = type
 		super().__init__(activities, PlotSpecificationObject(name_base="distribution", outputfolder=OUTPUT_BASE, dpi=PLOT_DPI))
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
 		if self.type == "DISTANCE":
 			data = [a.activity_dto.distance_km for a in self.activities]
 		elif self.type == "ELEVATION":
@@ -447,6 +454,8 @@ class ActivityDistributionPlotter(GraphPlotter):
 		axes.set_xlabel(ActivityDistributionPlotter.x_labels[self.type])
 		axes.set_ylabel("Activities")
 		axes.grid(axis="y", linestyle="--", alpha=0.3)
+		if finish:
+			self.finish_progress()
 
 	def plot_data(self, filename_prefix:str="") -> str:
 		return self._export_graph(f"{filename_prefix}_{self.graph_spec.name_base}")
@@ -456,7 +465,7 @@ class ActivityTimeHeatMapPlotter(GraphPlotter):
 	def __init__(self, activities):
 		super().__init__(activities, PlotSpecificationObject(name_base="heatmap", outputfolder=OUTPUT_BASE, dpi=PLOT_DPI))
 
-	def construct_plot(self, axes) -> None:
+	def construct_plot(self, axes, finish:bool=True) -> None:
 		months = get_yearmonth_tuple_list(self.activities)
 
 		by_month_hour = defaultdict(int)
@@ -476,6 +485,8 @@ class ActivityTimeHeatMapPlotter(GraphPlotter):
 		month_labels = [datetime(year, month, 1).strftime("%b %y") for year, month in months]
 		axes.set_yticks(np.arange(len(months))); axes.set_yticklabels(month_labels)
 		axes.set_xticks(np.arange(24)); axes.set_xticklabels([f"{hour:02d}:00" for hour in range(24)])
+		if finish:
+			self.finish_progress()
 
 	def plot(self, filename_prefix:str="") -> str:
 		return self._export_graph(f"{filename_prefix}_{self.graph_spec.name_base}")
@@ -503,6 +514,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		self.date_min = date_min
 		self.date_max = date_max
 		super().__init__(activities)
+		self.weight = 3
 
 	def construct_header(self, axes, total_distance:float) -> None:
 		"""Draw the review title and totals above the portrait charts."""
@@ -519,7 +531,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		activity_type = self.activity_type_name.strip() or "Activity"
 		activity_type = activity_type[0].upper() + activity_type[1:]
 		title = f"{activity_type} Review of {period} by {self.athlete_name}"
-		totals = f"{len(self.activities):,} activities  •  {total_distance:,.1f} km total distance"
+		totals = f"{len(self.activities):,} activities  •  {total_distance:.1f} km total distance"
 
 		axes.set_axis_off()
 		axes.text(0, 0.72, title, transform=axes.transAxes, va="center",
@@ -570,25 +582,29 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		ax_aggregated_distance = fig.add_subplot(grid[vertical_index,0])
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_LENGTH_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_DISTANCE)
 		aap = AggregatedActivityPlotter(self.activities, apso, reference_activities)
-		aap.construct_plot(ax_aggregated_distance, self.date_min, self.date_max)
+		self.add_task_child(aap)
+		aap.construct_plot(ax_aggregated_distance, True, self.date_min, self.date_max)
 		ax_aggregated_distance.set_title("Cumulative Distance", loc="left", fontweight="bold", color=COLOR_INK)
 
 		# cumulative distances during the year:
 		ax_aggregated_elevation = fig.add_subplot(grid[vertical_index,1])
 		apso = AggregatedPlotSpecificationObject(AS.AXIS_DATE, AS.AXIS_ELEVATIONGAIN_ACTIVITY, AS.AXIS_NOAXIS, color=COLOR_ELEVATION)
 		aap = AggregatedActivityPlotter(self.activities, apso, reference_activities)
-		aap.construct_plot(ax_aggregated_elevation, self.date_min, self.date_max)
+		self.add_task_child(aap)
+		aap.construct_plot(ax_aggregated_elevation, True, self.date_min, self.date_max)
 		ax_aggregated_elevation.set_title("Cumulative Elevation", loc="left", fontweight="bold", color=COLOR_INK)
 		vertical_index += 1
 
 		# plot activity distribution by distance:
 		ax_distribution_distance = fig.add_subplot(grid[vertical_index, 0])
 		adp_distance = ActivityDistributionPlotter(self.activities, "DISTANCE")
+		self.add_task_child(adp_distance)
 		adp_distance.construct_plot(ax_distribution_distance)
 
 		# plot activity distribution by elevation:
 		ax_distribution_elevation = fig.add_subplot(grid[vertical_index, 1])
 		adp_elevation = ActivityDistributionPlotter(self.activities, "ELEVATION")
+		self.add_task_child(adp_elevation)
 		adp_elevation.construct_plot(ax_distribution_elevation)
 		vertical_index += 1
 
@@ -643,6 +659,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		]
 		table = ax_summary.table(cellText=summary_rows, loc="center", cellLoc="left", colLoc="left")
 		format_table(table)
+		self.progress += 1
 
 		# records table:
 		# get data:
@@ -677,6 +694,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 			record_rows = [["No saved records in this range", "", ""]]
 		record_table = ax_records.table(cellText=record_rows, colLabels=["Record", "Time", "Date"], loc="center", cellLoc="left", colLoc="left")
 		format_table(record_table)
+		self.progress += 1
 		vertical_index += 1
 
 		ax_record_trend = fig.add_subplot(grid[vertical_index, :])
@@ -691,6 +709,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		heat_layout = grid[vertical_index, :].subgridspec(1, 2, width_ratios=[1, 0.025], wspace=0.035)
 		ax_heat = fig.add_subplot(heat_layout[0, 0])
 		athmp = ActivityTimeHeatMapPlotter(self.activities)
+		self.add_task_child(athmp)
 		athmp.construct_plot(ax_heat)
 		ax_heat.set_title("Active Hours", loc="left", fontweight="bold", color=COLOR_INK)
 		colorbar_axis = fig.add_subplot(heat_layout[0, 1])

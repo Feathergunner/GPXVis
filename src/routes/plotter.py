@@ -37,7 +37,7 @@ def runTourAnimation():
 	
 	current_job = aim_ta
 	current_job.start_progress()
-	thread = threading.Thread(target=aim_ta.run_animation_builder)
+	thread = threading.Thread(target=aim_ta.run_with_progress, args=(aim_ta.run_animation_builder,))
 	thread.start()
 	return jsonify({
 		"current_task": "TourAnimation",
@@ -60,7 +60,7 @@ def run_MapPlotter():
 	
 	current_job = aim_rmap
 	current_job.start_progress()
-	thread = threading.Thread(target=aim_rmap.run_plotter)
+	thread = threading.Thread(target=aim_rmap.run_with_progress, args=(aim_rmap.run_plotter,))
 	thread.start()
 	return jsonify({
 		"current_task": "MapPlotter",
@@ -83,7 +83,7 @@ def run_DataPlotter():
 
 	current_job = aim_ad
 	current_job.start_progress()
-	thread = threading.Thread(target=aim_ad.run_plotter)
+	thread = threading.Thread(target=aim_ad.run_with_progress, args=(aim_ad.run_plotter,))
 	thread.start()
 	return jsonify({
 		"current_task": "DataPlotter",
@@ -161,7 +161,7 @@ def run_RecordPlotter():
 
 	current_job = aim_rd
 	current_job.start_progress()
-	thread = threading.Thread(target=aim_rd.run_plotter)
+	thread = threading.Thread(target=aim_rd.run_with_progress, args=(aim_rd.run_plotter,))
 	thread.start()
 	return jsonify({
 		"current_task": "DataPlotter",
@@ -215,7 +215,7 @@ def run_PortraitBuilder():
 
 	current_job = aim_portrait
 	current_job.start_progress()
-	thread = threading.Thread(target=aim_portrait.run_portrait_builder)
+	thread = threading.Thread(target=aim_portrait.run_with_progress, args=(aim_portrait.run_portrait_builder,))
 	thread.start()
 
 	return jsonify({

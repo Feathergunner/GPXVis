@@ -56,7 +56,7 @@ async function uploadFiles(){
 			body: formData
 		}
 	);
-	monitorProgress();
+	monitorProgress(response, "/api/upload/progress", false);
 }
 
 async function getActivities(considergps=false, addcheckbox=false, defaultchecked=false) {
@@ -168,12 +168,12 @@ async function deleteRecordCategory() {
 
 async function reinitializeRecords() {
 	const response = await fetch("/api/database/reinitialize_records", {	method: "POST"});
-	monitorProgress();
+	monitorProgress(response, "/api/database/progress/reinitialize_records", false);
 }
 
 async function regeneratePreviews() {
 	const response = await fetch("/api/database/regenerate_previews", {	method: "POST"});
-	monitorProgress();
+	monitorProgress(response, "/api/database/progress/regenerate_previews", false);
 }
 
 async function runMapPlotter() {
@@ -192,7 +192,7 @@ async function runMapPlotter() {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 async function runTourPlotter() {
@@ -214,7 +214,7 @@ async function runTourPlotter() {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response, "/api/plotting/progress", false);
 }
 
 async function runDataPlotter() {
@@ -237,7 +237,7 @@ async function runDataPlotter() {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 async function runBarPlotter() {
@@ -254,7 +254,7 @@ async function runBarPlotter() {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 async function runDistancePlotter(plotType) {
@@ -268,7 +268,7 @@ async function runDistancePlotter(plotType) {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 async function runDataPlotterRecords(){
@@ -288,7 +288,7 @@ async function runDataPlotterRecords(){
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 async function runPortraitBuilder() {
@@ -309,7 +309,7 @@ async function runPortraitBuilder() {
 			filename: document.getElementById("input_filename").value
 		})
 	});
-	monitorProgress();
+	monitorProgress(response);
 }
 
 function setPortraitTimeframe() {
@@ -354,27 +354,50 @@ async function createRecordCategory(){
 	});
 }
 
-function monitorProgress() {
-	/*
-	Gets progress-updates during server tasks
-	*/
-	const interval = setInterval(
-		async () => {
-			const response = await fetch("/api/plotting/progress");
+let progressTimer;
+let progressMonitor = 0;
+
+function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", openImage = true) {
+	clearTimeout(progressTimer);
+	const monitor = ++progressMonitor;
+	const progressText = document.getElementById("progressText");
+	if (!startResponse.ok) {
+		progressText.textContent = "Could not start the task.";
+		return;
+	}
+
+	// Run only one poll at a time and ignore replies from an earlier task.
+	async function poll() {
+		try {
+			const response = await fetch(progressUrl);
+			if (!response.ok) {
+				throw new Error("Progress request failed");
+			}
 			const data = await response.json();
-			console.log("progress:")
-			console.log(data)
-			if (data.total_progress >= 1) {
-				clearInterval(interval);
-				openResultImage();
+			if (monitor !== progressMonitor) {
+				return;
 			}
-			else if (data.current_status == "stopped" || data.current_status == "finished"){
-				clearInterval(interval);
+			displayProgress(data);
+			if (data.current_status === "stopped") {
+				progressText.textContent = "Task stopped.";
+			} else if (data.current_status === "finished") {
+				progressText.textContent = "Complete - 100%";
+				if (openImage) {
+					openResultImage();
+				}
+			} else {
+				progressTimer = setTimeout(poll, 500);
 			}
-			displayProgress(data)	
-		},
-		500
-	);
+		} catch (error) {
+			if (monitor === progressMonitor) {
+				progressText.textContent = "Could not check task progress.";
+			}
+		}
+	}
+
+	progressText.textContent = "Task started.";
+	document.getElementById("progressBar").value = 0;
+	progressTimer = setTimeout(poll, 500);
 }
 
 function displayProgress(data){
