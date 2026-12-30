@@ -360,9 +360,22 @@ let progressMonitor = 0;
 function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", openImage = true) {
 	clearTimeout(progressTimer);
 	const monitor = ++progressMonitor;
+	const dialog = document.getElementById("progressDialog");
+	const closeButton = document.getElementById("closeProgressDialogButton");
 	const progressText = document.getElementById("progressText");
+	document.getElementById("progressBar").value = 0;
+	closeButton.disabled = startResponse.ok;
+	progressText.textContent = startResponse.ok ? "Task started." : "Could not start the task.";
+	// Escape must follow the same rule as the Close button.
+	dialog.oncancel = (event) => {
+		if (closeButton.disabled) {
+			event.preventDefault();
+		}
+	};
+	if (!dialog.open) {
+		dialog.showModal();
+	}
 	if (!startResponse.ok) {
-		progressText.textContent = "Could not start the task.";
 		return;
 	}
 
@@ -380,8 +393,10 @@ function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", 
 			displayProgress(data);
 			if (data.current_status === "stopped") {
 				progressText.textContent = "Task stopped.";
+				closeButton.disabled = false;
 			} else if (data.current_status === "finished") {
 				progressText.textContent = "Complete - 100%";
+				closeButton.disabled = false;
 				if (openImage) {
 					openResultImage();
 				}
@@ -390,13 +405,13 @@ function monitorProgress(startResponse, progressUrl = "/api/plotting/progress", 
 			}
 		} catch (error) {
 			if (monitor === progressMonitor) {
-				progressText.textContent = "Could not check task progress.";
+				// A failed poll does not tell us whether the worker has finished.
+				progressText.textContent = "Could not check task progress. Retrying…";
+				progressTimer = setTimeout(poll, 500);
 			}
 		}
 	}
 
-	progressText.textContent = "Task started.";
-	document.getElementById("progressBar").value = 0;
 	progressTimer = setTimeout(poll, 500);
 }
 
