@@ -1,17 +1,14 @@
 #!usr/bin/python
 # -*- coding: utf-8 -*-import string
 
-from flask import Blueprint, current_app, render_template, request, jsonify
+from flask import Blueprint, current_app, render_template, request, jsonify, abort
 from io import BytesIO
-import threading
 
 from src.database import DatabaseHandler as DBH
 from src import ActivityUploader as AU
+from src import job_state
 
 bp_upload = Blueprint("upload", __name__)
-
-global current_job
-current_job = None
 
 @bp_upload.route("/upload")
 def upload():
@@ -33,16 +30,13 @@ def add_athlete():
 
 @bp_upload.route("/api/upload/uploadGPX", methods=["POST"])
 def upload_gpx():
-	global current_job
 	files = [BytesIO(upload.read()) for upload in request.files.getlist("files")]
 	athlete_id = int(request.form["athlete_id"])
 
 	app = current_app._get_current_object()
 	au = AU.ActivityUploader(files, athlete_id, app)
-	current_job = au
-	current_job.start_progress()
-	thread = threading.Thread(target=au.run_with_progress, args=(au.upload_activities,))
-	thread.start()
+	if not job_state.start_job(au, au.upload_activities):
+		abort(409, "A job is already running.")
 	return jsonify({
 		"current_task": "UploadActivities",
 		"current_status": "started",
@@ -52,6 +46,7 @@ def upload_gpx():
 
 @bp_upload.route("/api/upload/progress")
 def get_upload_progress():
-	if current_job is None:
+	job = job_state.current_job
+	if job is None:
 		return jsonify({"current_task": "UploadActivities", "current_status": "stopped", "total_progress": 0})
-	return jsonify(current_job.get_progress_dict())
+	return jsonify(job.get_progress_dict())

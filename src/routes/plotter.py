@@ -2,43 +2,34 @@
 # -*- coding: utf-8 -*-import string
 
 import os
-import threading
 from datetime import datetime
 
 from flask import Blueprint, request, jsonify, send_file, abort
 
 from src import AppInputManager as AIM
+from src import job_state
 from src.database import DatabaseHandler as DBH
 
-global current_job
-current_job = None
-
-aim_rmap = AIM.AppInputManagerRouteMap()
-aim_ta = AIM.AppInputManagerTourAnimation()
-aim_ad = AIM.AppInputManagerActivityData()
-aim_rd = AIM.AppInputManagerRecordData()
 #aim_bp = AIM.AppInputManagerBarPlot()
 #aim_distance = AIM.AppInputManagerDistancePlot()
-aim_portrait = AIM.AppInputManagerPortrait()
 
 bp_plotter = Blueprint("plotting", __name__)
 
 @bp_plotter.route("/api/plotting/runTourAnimation", methods=["POST"])
 def runTourAnimation():
-	global current_job
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 
+	# Configure a fresh job so concurrent requests cannot mutate the current one.
+	aim_ta = AIM.AppInputManagerTourAnimation()
 	aim_ta.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_ta.set_zoom(data.get("mapzoom", ""))
 	#aim_ta.set_color_axis(int(data.get("color_key", "")))
 	aim_ta.set_animation_settings(int(data.get("animation_speedup", "")), int(data.get("animation_fps", "")), bool(data.get("animation_zoom_in", "")))
 	aim_ta.set_filename_prefix(data.get("filename", ""))
 	
-	current_job = aim_ta
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_ta.run_with_progress, args=(aim_ta.run_animation_builder,))
-	thread.start()
+	if not job_state.start_job(aim_ta, aim_ta.run_animation_builder):
+		abort(409, "A job is already running.")
 	return jsonify({
 		"current_task": "TourAnimation",
 		"current_status": "started",
@@ -47,21 +38,19 @@ def runTourAnimation():
 
 @bp_plotter.route("/api/plotting/runMapPlotter", methods=["POST"])
 def run_MapPlotter():
-	global current_job
 	data = request.get_json()
 
 	activity_ids = data.get("activity_ids", "")
 	mapzoom = data.get("mapzoom", "")
 	filename = data.get("filename", "")
 
+	aim_rmap = AIM.AppInputManagerRouteMap()
 	aim_rmap.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_rmap.set_zoom(int(mapzoom))
 	aim_rmap.set_filename_prefix(filename)
 	
-	current_job = aim_rmap
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_rmap.run_with_progress, args=(aim_rmap.run_plotter,))
-	thread.start()
+	if not job_state.start_job(aim_rmap, aim_rmap.run_plotter):
+		abort(409, "A job is already running.")
 	return jsonify({
 		"current_task": "MapPlotter",
 		"current_status": "started",
@@ -70,21 +59,19 @@ def run_MapPlotter():
 
 @bp_plotter.route("/api/plotting/runDataPlotter", methods=["POST"])
 def run_DataPlotter():
-	global current_job
 	data = request.get_json()
 	activity_ids = data.get("activity_ids", "")
 	filename = data.get("filename", "")
 
+	aim_ad = AIM.AppInputManagerActivityData()
 	aim_ad.set_activities(DBH.get_activities_by_ids(activity_ids))
 	aim_ad.set_key_x(int(data.get("axis_x", "")))
 	aim_ad.set_key_y(int(data.get("axis_y", "")))
 	aim_ad.set_color_axis(int(data.get("color_key", "")))
 	aim_ad.set_filename_prefix(filename)
 
-	current_job = aim_ad
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_ad.run_with_progress, args=(aim_ad.run_plotter,))
-	thread.start()
+	if not job_state.start_job(aim_ad, aim_ad.run_plotter):
+		abort(409, "A job is already running.")
 	return jsonify({
 		"current_task": "DataPlotter",
 		"current_status": "started",
@@ -99,7 +86,6 @@ def run_BarPlotter():
 		"total_progress": 0
 	})
 
-	#global current_job
 	#data = request.get_json()
 	#activity_ids = data.get("activity_ids", "")
 	#filename = data.get("filename", "")
@@ -107,10 +93,8 @@ def run_BarPlotter():
 	#aim_bp.set_activities(DBH.get_activities_by_ids(activity_ids))
 	#aim_bp.set_filename_prefix(filename)
 #
-	#current_job = aim_bp
-	#current_job.start_progress()
-	#thread = threading.Thread(target=aim_bp.run_plotter)
-	#thread.start()
+	#if not job_state.start_job(aim_bp, aim_bp.run_plotter):
+	#	abort(409, "A job is already running.")
 	#return jsonify({
 	#	"current_task": "BarPlotter",
 	#	"current_status": "started",
@@ -124,17 +108,14 @@ def run_DistancePlotter():
 		"current_status": "stopped",
 		"total_progress": 0
 	})
-	#global current_job
 	#data = request.get_json()
 	#aim_distance.set_activities(DBH.get_activities_by_ids(data.get("activity_ids", [])))
 	#aim_distance.set_filename_prefix(data.get("filename", ""))
 	#date_min = datetime.fromisoformat(data["date_min"]).date() if data.get("date_min") else None
 	#date_max = datetime.fromisoformat(data["date_max"]).date() if data.get("date_max") else None
 	#aim_distance.set_date_range(date_min, date_max)
-	#current_job = aim_distance
-	#current_job.start_progress()
-	#thread = threading.Thread(target=aim_distance.run_plotter)
-	#thread.start()
+	#if not job_state.start_job(aim_distance, aim_distance.run_plotter):
+	#	abort(409, "A job is already running.")
 	#return jsonify({
 	#	"current_task": "DistancePlotter",
 	#	"current_status": "started",
@@ -143,7 +124,6 @@ def run_DistancePlotter():
 
 @bp_plotter.route("/api/plotting/runRecordPlotter", methods=["POST"])
 def run_RecordPlotter():
-	global current_job
 	data = request.get_json()
 	recorddata_ids = data.get("recorddata_ids", "")
 	filename = data.get("filename", "")
@@ -152,6 +132,7 @@ def run_RecordPlotter():
 	records = [[rec_and_act[0]] for rec_and_act in records_and_activities]
 	activities = [rec_and_act[1] for rec_and_act in records_and_activities]
 
+	aim_rd = AIM.AppInputManagerRecordData()
 	aim_rd.set_activities(activities)
 	aim_rd.set_records(records)
 	aim_rd.set_key_x(int(data.get("axis_x", "")))
@@ -159,10 +140,8 @@ def run_RecordPlotter():
 	aim_rd.set_color_axis(int(data.get("color_key", "")))
 	aim_rd.set_filename_prefix(filename)
 
-	current_job = aim_rd
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_rd.run_with_progress, args=(aim_rd.run_plotter,))
-	thread.start()
+	if not job_state.start_job(aim_rd, aim_rd.run_plotter):
+		abort(409, "A job is already running.")
 	return jsonify({
 		"current_task": "DataPlotter",
 		"current_status": "started",
@@ -171,7 +150,6 @@ def run_RecordPlotter():
 
 @bp_plotter.route("/api/plotting/runPortraitBuilder", methods=["POST"])
 def run_PortraitBuilder():
-	global current_job
 	data = request.get_json()
 	filename = data.get("filename", "")
 	activities = DBH.get_activities_from_query(data, False)
@@ -208,15 +186,14 @@ def run_PortraitBuilder():
 			date_min=datetime(date_min.year - 1, 1, 1),
 			date_max=datetime(date_min.year, 1, 1))
 		records_reference = DBH.get_recorddata_for_activities([act.id for act in activities_reference], athlete_ids)
+	aim_portrait = AIM.AppInputManagerPortrait()
 	aim_portrait.set_references(activities_reference, records_reference)
 	aim_portrait.set_activities(activities)
 	aim_portrait.set_portrait_data(records, athlete_name, activity_type_name, date_min.date(), date_max.date())
 	aim_portrait.set_filename_prefix(filename)
 
-	current_job = aim_portrait
-	current_job.start_progress()
-	thread = threading.Thread(target=aim_portrait.run_with_progress, args=(aim_portrait.run_portrait_builder,))
-	thread.start()
+	if not job_state.start_job(aim_portrait, aim_portrait.run_portrait_builder):
+		abort(409, "A job is already running.")
 
 	return jsonify({
 		"current_task": "DataPortrait",
@@ -226,10 +203,10 @@ def run_PortraitBuilder():
 
 @bp_plotter.route("/api/plotting/progress")
 def get_computation_progress():
-	global current_job
-	if current_job is not None:
-		print ("CURRENT JOB: "+str(current_job.get_current_taskname()))
-		progress = current_job.get_progress_dict()
+	job = job_state.current_job
+	if job is not None:
+		print ("CURRENT JOB: "+str(job.get_current_taskname()))
+		progress = job.get_progress_dict()
 	else:
 		progress = {
 			"current_task": "Nothing",
@@ -240,9 +217,9 @@ def get_computation_progress():
 
 @bp_plotter.route("/api/plotting/getResultPath")
 def get_result_path():
-	global current_job
-	if current_job is not None:
-		filepath = current_job.outputfilepath
+	job = job_state.current_job
+	if job is not None:
+		filepath = job.outputfilepath
 	else:
 		filepath = "unknown"
 
@@ -252,8 +229,8 @@ def get_result_path():
 
 @bp_plotter.route("/api/plotting/result_image")
 def get_result_image():
-	global current_job
-	filepath = current_job.outputfilepath if current_job is not None else None
+	job = job_state.current_job
+	filepath = job.outputfilepath if job is not None else None
 	if not filepath or not os.path.isfile(filepath):
 		abort(404)
 	return send_file(filepath, mimetype="image/png")

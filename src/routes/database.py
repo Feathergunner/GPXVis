@@ -3,16 +3,14 @@
 
 from flask import Blueprint, current_app, render_template, request, jsonify, abort, send_file
 import os
-import threading
 
 from src.database import DatabaseHandler as DBH
 from src.database.Activity import Activity
 from src.database.DBinit import db
 from src import ActivityUploader as AU
+from src import job_state
 
 bp_database = Blueprint("database", __name__)
-# Each maintenance action reports its own worker.
-maintenance_jobs = {}
 
 
 @bp_database.route("/database")
@@ -65,25 +63,21 @@ def delete_activities():
 def reinitialize_records():
 	app = current_app._get_current_object()
 	ar = AU.ActivityReinitializer(app)
-	maintenance_jobs["reinitialize_records"] = ar
-	ar.start_progress()
-	thread = threading.Thread(target=ar.run_with_progress, args=(ar.recompute_records,), daemon=True)
-	thread.start()
+	if not job_state.start_job(ar, ar.recompute_records, daemon=True):
+		abort(409, "A job is already running.")
 	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
 
 @bp_database.route("/api/database/regenerate_previews", methods=["POST"])
 def regenerate_previews():
 	app = current_app._get_current_object()
 	ar = AU.ActivityReinitializer(app)
-	maintenance_jobs["regenerate_previews"] = ar
-	ar.start_progress()
-	thread = threading.Thread(target=ar.run_with_progress, args=(ar.regenerate_previews,), daemon=True)
-	thread.start()
+	if not job_state.start_job(ar, ar.regenerate_previews, daemon=True):
+		abort(409, "A job is already running.")
 	return jsonify({"status": "ok", "current_task": "ReinitializeActivities", "current_status": "started", "total_progress": 0})
 
 @bp_database.route("/api/database/progress/<action>")
 def get_maintenance_progress(action):
-	job = maintenance_jobs.get(action)
+	job = job_state.current_job
 	if job is None:
 		return jsonify({"current_task": "ReinitializeActivities", "current_status": "stopped", "total_progress": 0})
 	return jsonify(job.get_progress_dict())
