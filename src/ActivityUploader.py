@@ -3,6 +3,7 @@
 
 import os
 import shutil
+from pathlib import Path
 import gpxpy
 
 from src.SubTask import SubTask
@@ -204,6 +205,7 @@ class ActivityUploader(SubTask):
 	def upload_activities(self) -> None:
 		with self.app.app_context():
 			for gpxfile in self.files:
+				# Finish the current file, including its records and preview, before stopping.
 				if self.cancelled:
 					return
 				# parse gpx file:
@@ -227,8 +229,6 @@ class ActivityUploader(SubTask):
 				with open(target_filepath, "wb") as target_file:
 					target_file.write(gpxfile.read())
 
-				if self.cancelled:
-					return
 				# Add data to database:
 				new_activity = DBH.add_activity_with_metadata(target_filepath, metadata, self.athlete_id)
 				self.progress += 1
@@ -238,8 +238,6 @@ class ActivityUploader(SubTask):
 				ru = RecordUpdater(new_activity, nodelist, missing_recordtypes)
 				self.add_task_child(ru)
 				recorddata = ru.get_missing_records()
-				if self.cancelled:
-					return
 				# add to database:
 				for record in recorddata:
 					db.session.add(record)
@@ -247,8 +245,6 @@ class ActivityUploader(SubTask):
 	
 				# create preview image:
 				previewimagepath = generate_preview_mapimage(new_activity, nodelist)
-				if self.cancelled:
-					return
 				# add filepath to database object:
 				db_activity = db.session.execute(db.select(Activity.Activity).where(Activity.Activity.id == new_activity.id)).scalar_one_or_none()
 				if db_activity is None:
@@ -275,11 +271,6 @@ class ActivityReinitializer(SubTask):
 			for activity in self.activities:
 				if self.cancelled:
 					return
-				recorddate_to_delete = DBH.get_recorddata_by_(activity_ids=[activity.id])
-				recorddataids_to_delete = [record.id for record in recorddate_to_delete]
-				# Clear existing records:
-				db.session.query(Records.RecordData).where(Records.RecordData.id.in_(recorddataids_to_delete)).delete(synchronize_session=False)
-				db.session.commit()
 				try:
 					with open(activity.filepath, "r") as gpxfile:
 						gpxdata = gpxpy.parse(gpxfile)
@@ -295,6 +286,8 @@ class ActivityReinitializer(SubTask):
 					db_activity = db.session.get(Activity.Activity, activity.id)
 					if db_activity is None:
 						raise Exception(f"Could not find activity {activity.id} in database")
+					# Replace old records and activity statistics in the same transaction.
+					db.session.query(Records.RecordData).filter_by(activity_id=activity.id).delete(synchronize_session=False)
 					# update aggregated activity data:
 					db_activity.distance = nodelist[-1].distance_since_start
 					db_activity.duration = nodelist[-1].time_since_start
@@ -306,6 +299,7 @@ class ActivityReinitializer(SubTask):
 					self.add_task_child(ru)
 					missing_records = ru.get_missing_records()
 					if self.cancelled:
+						db.session.rollback()
 						return
 					for record in missing_records:
 						db.session.add(record)
@@ -320,16 +314,9 @@ class ActivityReinitializer(SubTask):
 
 	def regenerate_previews(self) -> None:
 		with self.app.app_context():
-			#preview_dir = os.path.join(GPX_DIR, "previews")
-			#os.makedirs(preview_dir, exist_ok=True)
-			#for filename in os.listdir(preview_dir):
-			#	path = os.path.join(preview_dir, filename)
-			#	if os.path.isfile(path) or os.path.islink(path):
-			#		os.remove(path)
-			#	elif os.path.isdir(path):
-			#		shutil.rmtree(path)
-
+			preview_dir = Path(GPX_DIR, "previews").resolve()
 			for activity in self.activities:
+				previewimagepath = None
 				try:
 					if self.cancelled:
 						return
@@ -347,6 +334,7 @@ class ActivityReinitializer(SubTask):
 					db_activity = db.session.get(Activity.Activity, activity.id)
 					if db_activity is None:
 						raise Exception(f"Could not find activity {activity.id} in database")
+					previous_preview_path = db_activity.imagepath_preview
 					# update aggregated activity data:
 					db_activity.distance = nodelist[-1].distance_since_start
 					db_activity.duration = nodelist[-1].time_since_start
@@ -355,15 +343,24 @@ class ActivityReinitializer(SubTask):
 					# generate preview image:
 					previewimagepath = generate_preview_mapimage(activity, nodelist)
 					if self.cancelled:
+						# undo changes to db_activity (just to be sure)
+						db.session.rollback()
+						Path(previewimagepath).unlink(missing_ok=True)
 						return
 					db_activity.imagepath_preview = previewimagepath
 					db.session.commit()
 					self.progress += 1
 				except Exception as error:
 					db.session.rollback()
+					if previewimagepath:
+						Path(previewimagepath).unlink(missing_ok=True)
 					self.error = True
 					self.error_message = str(error)
 					raise
+				# Delete old preview after the replacement path commits.
+				if previous_preview_path and previous_preview_path != previewimagepath:
+					old_path = Path(previous_preview_path)
+					old_path.unlink(missing_ok=True)
 		self.finish_progress()
 
 	def reinitialize_activities(self) -> None:

@@ -1115,6 +1115,8 @@ class ActivityMapPlotter(ActivityPlotter):
 
 		with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
 			for frame_index, frame_segments in enumerate(zip_longest(*activity_segments), start=1):
+				if self.cancelled:
+					continue
 				segments = []
 				segment_colors = []
 				for i, segment in enumerate(frame_segments):
