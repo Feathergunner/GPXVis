@@ -340,7 +340,7 @@ class ActivityTrendPlotter(TrendPlotter, GraphPlotter):
 			axes.bar(self.month_dates, monthly_totals, width=[width for width in self.month_widths], align="edge", zorder=1, color=bar_color, edgecolor=color, linewidth=0.5, label=f"Monthly total {key_y.label}")
 		if plot_trailing:
 			# plot 7-days trailing total:
-			axes.plot([self.date_min + timedelta(days=i) for i in range(days)], trend, zorder=2, color=color, linewidth=1.6, label=f"Trailing 7-day {key_y.label}")
+			axes.plot([self.date_min + timedelta(days=i) for i in range(days)], trend, zorder=2, color=color, linewidth=1.6, label=f"{key_y.label} over 7 days")
 		if plot_scatter:
 			# plot single activities:
 			axes.scatter(xs, ys, s=8, color=COLOR_COUNT, zorder=3, label="Activities")
@@ -542,7 +542,7 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 
 		activity_type = self.activity_type_name.strip() or "Activity"
 		activity_type = activity_type[0].upper() + activity_type[1:]
-		title = f"{activity_type} Review of {period} by {self.athlete_name}"
+		title = f"{self.athlete_name}s {activity_type} Review of {period}"
 		totals = f"{len(self.activities):,} activities  •  {total_distance:.1f} km total distance"
 
 		axes.set_axis_off()
@@ -733,6 +733,173 @@ class ActivityDataPortraitPlotter(ActivityPlotter):
 		for axes in fig.get_axes():
 			style_portrait_axes(axes)
 		add_record_hills(ax_record_trend)
+
+		# create output file:
+		if self.cancelled:
+			plt.close(fig)
+			return ""
+		outputfolder = os.path.join(OUTPUT_BASE, SUBFOLDER_PORTRAIT)
+		ensure_dir_exists(outputfolder)
+		base = filename_prefix.strip() or "data_portrait"
+		base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)
+		result_filename = ensure_unique_filename(outputfolder, base) + ".png"
+		outputpath = os.path.join(outputfolder, result_filename)
+		fig.savefig(outputpath, bbox_inches=fig.bbox_inches, dpi=PLOT_DPI, facecolor=COLOR_PAPER_BRIGHT)
+		plt.close(fig)
+		self.finish_progress()
+		return outputpath
+
+	def build_small_portrait(self, filename_prefix:str="") -> str:
+		if not self.activities:
+			raise ValueError("No activities found for the selected filters and date range.")
+
+		header_height = 1.1
+		page_margin = 0.2
+		content_width = 10
+		content_height = 11 + header_height
+		page_width = content_width + 2 * page_margin
+		page_height = content_height + 2 * page_margin
+
+		fig = plt.figure(figsize=(page_width, page_height), constrained_layout=True, facecolor=COLOR_PAPER_BRIGHT)
+		fig.get_layout_engine().set(rect=(page_margin / page_width, page_margin / page_height, content_width / page_width, content_height / page_height, ))
+		grid = fig.add_gridspec(5, 2, height_ratios=[header_height, 3, 2.5, 2.5, 2])
+		total_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities)
+		ax_header = fig.add_subplot(grid[0, :])
+		add_header_sweep(ax_header)
+		self.construct_header(ax_header, total_distance)
+
+		vertical_index = 1
+
+		# overview of monthly activities, distances, and elevation gain: 
+		#ax_overview = fig.add_subplot(grid[vertical_index, :])
+		#aap = ActivityBarPlotter(self.activities, BarplotSpecificationObject(None, None, None))
+		#aap.construct_plot(ax_overview)
+				
+		# monthly and trailing 7-day-total activity stats:
+		ax_trend_dist = fig.add_subplot(grid[vertical_index, :])
+		adtp = ActivityTrendPlotter(self.activities, self.date_min, self.date_max)
+		adtp.construct_plot(ax_trend_dist, AS.AXIS_LENGTH_ACTIVITY)
+		ax_trend_dist.set_title("")
+		#ax_trend_elev = fig.add_subplot(grid[vertical_index, 1])
+		#adtp = ActivityTrendPlotter(self.activities, self.date_min, self.date_max)
+		#adtp.construct_plot(ax_trend_elev, AS.AXIS_ELEVATIONGAIN_ACTIVITY)
+		vertical_index += 1
+
+		# summary table:
+		total_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities)
+		total_duration = sum(a.activity_dto.duration or 0 for a in self.activities)
+		longest = max([a.activity_dto for a in self.activities], key=lambda a: a.distance_km)
+		mostelevation = max([a.activity_dto for a in self.activities], key=lambda a: a.elevation)
+		str_diff_count = ""
+		str_diff_dist = ""
+		str_diff_elevation = ""
+		str_diff_duration = ""
+		str_diff_longest = ""
+		str_diff_maxelevation = ""
+		if len(self.activities_reference) > 0:
+			diff_count = len(self.activities)-len(self.activities_reference)
+			diff_sign = "+" if diff_count >= 0 else "-"
+			str_diff_count = " ("+diff_sign+f"{diff_count:,})"
+
+			reference_distance = sum(a.activity_dto.distance_km or 0 for a in self.activities_reference)
+			distance_difference = (total_distance - reference_distance)
+			distance_sign = "+" if distance_difference >= 0 else "-"
+			str_diff_dist = f" ({distance_sign}{abs(distance_difference):.1f} km)"
+			reference_elevation = sum(a.activity_dto.elevation or 0 for a in self.activities_reference)
+			elevation_difference = total_elevation - reference_elevation
+			elevation_sign = "+" if elevation_difference >= 0 else "-"
+			str_diff_elevation = f" ({elevation_sign}{abs(elevation_difference):.0f} m)"
+			reference_duration = sum(a.activity_dto.duration or 0 for a in self.activities_reference)
+			duration_difference = total_duration - reference_duration
+			duration_sign = "+" if duration_difference >= 0 else "-"
+			str_diff_duration = f" ({duration_sign}{format_time_hours(abs(duration_difference), include_seconds=False)} hours)"
+			longest_reference = max((act.activity_dto.distance_km for act in self.activities_reference), default=None)
+			if longest is not None and longest_reference is not None:
+				longest_difference = (longest.distance_km - longest_reference)
+				longest_sign = "+" if longest_difference >= 0 else "-"
+				str_diff_longest = f" ({longest_sign}{abs(longest_difference):.1f} km)"
+			mostelevation_reference = max((act.activity_dto.elevation for act in self.activities_reference if act.activity_dto.elevation is not None), default=None)
+			if mostelevation is not None and mostelevation_reference is not None:
+				max_elevation_difference = mostelevation.elevation - mostelevation_reference
+				max_elevation_sign = "+" if max_elevation_difference >= 0 else "-"
+				str_diff_maxelevation = f" ({max_elevation_sign}{abs(max_elevation_difference):.0f} m)"
+
+		ax_summary = fig.add_subplot(grid[vertical_index, :]); ax_summary.axis("off")
+		ax_summary.set_title("Statistics (compared with last year)", loc="left", fontweight="bold", color=COLOR_INK)
+		summary_rows = [
+			("Activities", f"{len(self.activities):,}"+str_diff_count),
+			("Total distance", f"{total_distance:.1f} km"+str_diff_dist),
+			("Total elevation gain", f"{total_elevation:.0f} m"+str_diff_elevation),
+			("Total duration", format_time_hours(total_duration, include_seconds=False) + " hours"+str_diff_duration),
+			("Longest activity", f"{longest.distance_km:.1f} km ({longest.date})"+str_diff_longest if longest else "—"),
+			("Most elevation", f"{mostelevation.elevation:.0f} m ({mostelevation.date})"+str_diff_maxelevation if mostelevation else "—"),
+		]
+		table = ax_summary.table(cellText=summary_rows, loc="center", cellLoc="left", colLoc="left")
+		format_table(table)
+		vertical_index += 1
+		self.progress += 1
+
+		# records table:
+		# get data:
+		best_records = {}
+		for record in self.records:
+			if record.time is None:
+				continue
+			if record.recordtype_id not in best_records or record.time < best_records[record.recordtype_id].time:
+				best_records[record.recordtype_id] = record
+		records_reference = {}
+		for record in self.records_reference:
+			if record.time is None:
+				continue
+			if record.recordtype_id not in records_reference or record.time < records_reference[record.recordtype_id].time:
+				records_reference[record.recordtype_id] = record
+
+		ax_records = fig.add_subplot(grid[vertical_index, :]); ax_records.axis("off")
+		ax_records.set_title("Record times (compared with last year)", loc="left", fontweight="bold", color=COLOR_INK)
+
+		record_rows = []
+		for record in sorted(best_records.values(), key=lambda r: r.rtype_distance):
+			str_diff_recordtime = ""
+			if record.recordtype_id in records_reference:
+				timediff = timedelta(seconds=record.time-records_reference[record.recordtype_id].time)
+				if timediff < timedelta(0):
+					str_diff_recordtime = " (-"+str(abs(timediff))+")"
+				else:
+					str_diff_recordtime = " (+"+str(timediff)+")"
+			record_rows.append([record.rtype_name, record.time_hms+str_diff_recordtime, record.date])
+			
+		if len(record_rows) == 0:
+			record_rows = [["No saved records in this range", "", ""]]
+		record_table = ax_records.table(cellText=record_rows, colLabels=["Record", "Time", "Date"], loc="center", cellLoc="left", colLoc="left")
+		format_table(record_table)
+		self.progress += 1
+		vertical_index += 1
+
+		# plot activity distribution by distance:
+		ax_distribution_distance = fig.add_subplot(grid[vertical_index, 0])
+		adp_distance = ActivityDistributionPlotter(self.activities, "DISTANCE")
+		self.add_task_child(adp_distance)
+		adp_distance.construct_plot(ax_distribution_distance)
+
+		# plot activity distribution by elevation:
+		ax_distribution_elevation = fig.add_subplot(grid[vertical_index, 1])
+		adp_elevation = ActivityDistributionPlotter(self.activities, "ELEVATION")
+		self.add_task_child(adp_elevation)
+		adp_elevation.construct_plot(ax_distribution_elevation)
+
+		# Draw one continuous landscape behind both distributions.
+		ax_hills = fig.add_subplot(grid[vertical_index, :], zorder=-1)
+		ax_hills.set_axis_off()
+		add_record_hills(ax_hills)
+		
+		ax_distribution_distance.set_facecolor("none")
+		ax_distribution_elevation.set_facecolor("none")
+
+		vertical_index += 1
+
+		for axes in fig.get_axes():
+			style_portrait_axes(axes)
+		#add_record_hills(ax_records)
 
 		# create output file:
 		if self.cancelled:
